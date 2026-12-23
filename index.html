@@ -450,6 +450,10 @@ tfoot td{padding:12px 14px; font-weight:700; background:var(--surface-2); border
   .print-date{font-size:11px; color:#666; margin-top:1px;}
   .balance-check{border:1px solid #ccc; color:#000 !important; background:#fff !important;}
 }
+.ask-dialog{margin:auto; width:min(420px,calc(100vw - 32px)); padding:20px; background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:var(--radius-lg);}
+.ask-dialog::backdrop{background:rgba(0,0,0,.6);}
+.ask-dialog p{margin:0 0 12px; line-height:1.5;}
+input.masked{-webkit-text-security:disc;}
 </style>
 </head>
 <body data-theme="dark">
@@ -576,6 +580,35 @@ function icon(name){ return '<svg viewBox="0 0 24 24" fill="none" stroke="curren
 /* ============================================================
    STATE
    ============================================================ */
+/* ===== In-app popups (replace browser confirm/prompt) ===== */
+function askDialog(msg, opts){
+  return new Promise(function(resolve){
+    const d=document.createElement('dialog');
+    d.className='ask-dialog';
+    d.innerHTML='<p></p>'+(opts.input?'<div class="field"><input type="text" class="masked" autocomplete="off" spellcheck="false"></div>':'')+
+      '<div class="form-actions"><button type="button" class="btn" data-a="no">Cancel</button><button type="button" class="btn btn-primary" data-a="yes"></button></div>';
+    d.querySelector('p').textContent=msg;
+    const yes=d.querySelector('[data-a="yes"]'), no=d.querySelector('[data-a="no"]'), input=d.querySelector('input');
+    yes.textContent=opts.ok||'OK';
+    let done=false;
+    function finish(ok){
+      if(done) return; done=true;
+      const value=input?input.value:'';
+      d.close(); d.remove();
+      resolve(opts.input ? (ok?value:null) : ok);
+    }
+    yes.onclick=function(){ finish(true); };
+    no.onclick=function(){ finish(false); };
+    d.addEventListener('cancel',function(e){ e.preventDefault(); finish(false); });
+    if(input) input.onkeydown=function(e){ if(e.key==='Enter'){ e.preventDefault(); finish(true); } };
+    document.body.appendChild(d);
+    d.showModal();
+    (input||no).focus();
+  });
+}
+function askConfirm(msg, ok){ return askDialog(msg, {ok:ok}); }
+function askPin(msg){ return askDialog(msg, {input:true}); }
+
 function defaultState(){
   return {
     meta:{ businessName:'My Business', theme:'dark', baseCurrency:'NPR', logoDataUrl:null },
@@ -585,12 +618,46 @@ function defaultState(){
     customCurrencies:[], customParties:{ customers:[], suppliers:[] }, audit:[],
   };
 }
-function loadState(){
+/* ===== Encrypted storage (AES-GCM, key derived from the PIN) ===== */
+let vaultKey=null, vaultSalt=null, writeChain=Promise.resolve(), writesPending=0;
+const b64=function(u){ let t=''; new Uint8Array(u).forEach(function(c){ t+=String.fromCharCode(c); }); return btoa(t); };
+const unb64=function(t){ return Uint8Array.from(atob(t), function(c){ return c.charCodeAt(0); }); };
+function readEnvelope(k){ try{ const o=JSON.parse(localStorage.getItem(k)); return o&&o.enc===1?o:null; }catch(e){ return null; } }
+function isLocked(){ return !vaultKey && !!readEnvelope(STORAGE_KEY); }
+async function deriveKey(pin, salt){
+  const base=await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2', salt:salt, iterations:600000, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
+}
+async function openEnvelope(env, key){
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM', iv:unb64(env.iv)}, key, unb64(env.data));
+  return new TextDecoder().decode(plain);
+}
+function writeStore(k, text){
+  if(isLocked()) return;
+  if(!vaultKey){ localStorage.setItem(k, text); return; }
+  const key=vaultKey, salt=vaultSalt;
+  writesPending++;
+  writeChain=writeChain.then(async function(){
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const data=await crypto.subtle.encrypt({name:'AES-GCM', iv:iv}, key, new TextEncoder().encode(text));
+    localStorage.setItem(k, JSON.stringify({enc:1, salt:b64(salt), iv:b64(iv), data:b64(data)}));
+  }).catch(function(e){ console.error(e); toast('Could not save data','error'); }).then(function(){ writesPending--; });
+}
+window.addEventListener('beforeunload', function(e){ if(writesPending){ e.preventDefault(); e.returnValue=''; } });
+/* another tab changed the PIN: reload so this tab never saves with the old key */
+window.addEventListener('storage', function(e){
+  if(e.key!==STORAGE_KEY && e.key!==null) return;
+  const env=readEnvelope(STORAGE_KEY);
+  if((env?env.salt:'') !== (vaultKey?b64(vaultSalt):'')) location.reload();
+});
+
+function loadState(text){
   const d = defaultState();
   try{
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = text || localStorage.getItem(STORAGE_KEY);
     if(!raw) return d;
     const p = JSON.parse(raw);
+    if(p.enc===1) return d; // locked until the PIN is entered
     const merged = {
       meta: Object.assign({}, d.meta, p.meta||{}),
       accounts: Array.isArray(p.accounts)?p.accounts:[],
@@ -616,7 +683,8 @@ function loadState(){
 let state = loadState();
 window.state = state; // exposed for console debugging; kept in sync on every reassignment below
 function saveState(){
-  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); queueSync(); }
+  if(isLocked()) return;
+  try{ writeStore(STORAGE_KEY, JSON.stringify(state)); queueSync(); }
   catch(e){ console.error(e); toast('Could not save data — storage may be full or unavailable.', 'error'); }
 }
 
@@ -627,7 +695,7 @@ const SYNC_KEY = 'khata_sheet_sync_v1';
 let sync = {url:'', secret:'', rev:0, dirty:false};
 try{ Object.assign(sync, JSON.parse(localStorage.getItem(SYNC_KEY)||'{}')); }catch(e){}
 let syncTimer=null, syncBusy=false, syncChanges=0, syncStatusText='';
-function syncStore(){ try{ localStorage.setItem(SYNC_KEY, JSON.stringify(sync)); }catch(e){} }
+function syncStore(){ try{ writeStore(SYNC_KEY, JSON.stringify(sync)); }catch(e){} }
 function syncStatus(t){ syncStatusText=t; const el=document.getElementById('syncStatus'); if(el) el.textContent=t; }
 async function syncCall(body){
   const res = await fetch(sync.url, {method:'POST', body:JSON.stringify(Object.assign({secret:sync.secret}, body))});
@@ -657,8 +725,8 @@ async function pushSheet(){
   syncBusy=false;
 }
 function applyRemote(out){
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(out.data));
-  state=loadState(); window.state=state;
+  state=loadState(JSON.stringify(out.data)); window.state=state;
+  writeStore(STORAGE_KEY, JSON.stringify(state));
   sync.rev=out.rev; sync.dirty=false; syncStore();
   applyTheme();
   document.getElementById('brandNameDisplay').textContent=state.meta.businessName;
@@ -682,14 +750,14 @@ async function connectSheet(){
   try{
     const out=await syncCall({action:'load'});
     if(!out.data){ syncStore(); queueSync(); toast('Connected. Uploading your data','success'); }
-    else if(confirm('The Sheet already has data. Replace this browser\'s data with it? A backup downloads first.')){
+    else if(await askConfirm('The Sheet already has data. Replace this browser\'s data with it? A backup downloads first.','Replace data')){
       exportAllData(); applyRemote(out);
     }else{ sync=old; }
   }catch(e){ sync=old; toast('Connection failed: '+e.message,'error'); }
   if(currentPage==='settings') renderSettings();
 }
 async function loadFromSheet(){
-  if(!confirm('Replace this browser\'s data with the Sheet\'s data? A backup downloads first.')) return;
+  if(!await askConfirm('Replace this browser\'s data with the Sheet\'s data? A backup downloads first.','Replace data')) return;
   try{
     const out=await syncCall({action:'load'});
     if(!out.data) return toast('The Sheet is empty','error');
@@ -700,7 +768,7 @@ function disconnectSheet(){ clearTimeout(syncTimer); sync={url:'',secret:'',rev:
 function syncCardHtml(){
   return '<div class="card"><div class="section-head"><h2>Google Sheet Sync</h2><p>Saves every change to your own Sheet.</p></div>'+
     '<div class="field"><label>Apps Script Web App URL</label><input type="text" id="syncUrl" value="'+escapeHtml(sync.url)+'"></div>'+
-    '<div class="field" style="margin-top:12px"><label>Secret</label><input type="password" id="syncSecret" value="'+escapeHtml(sync.secret)+'"></div>'+
+    '<div class="field" style="margin-top:12px"><label>Secret</label><input type="text" class="masked" autocomplete="off" spellcheck="false" id="syncSecret" value="'+escapeHtml(sync.secret)+'"></div>'+
     '<div class="hint" id="syncStatus" style="margin-top:8px">'+escapeHtml(syncStatusText || (sync.url?'Connected':'Not connected'))+'</div>'+
     '<div class="form-actions">'+(sync.url?'<button class="btn btn-ghost" onclick="disconnectSheet()">Disconnect</button><button class="btn" onclick="loadFromSheet()">Load from Sheet</button><button class="btn" onclick="pushSheet()">Save now</button>':'')+
     '<button class="btn btn-primary" onclick="connectSheet()">Connect</button></div></div>';
@@ -1555,6 +1623,10 @@ function downloadReportPDF(reportType){
     try{
       const data = getReportPDFData(reportType);
       const doc = new JsPDFCtor({ unit:'pt', format:'a4' });
+      // the built-in PDF font has no rupee or taka sign, so write the currency code
+      const rawText = doc.text.bind(doc);
+      const safe = function(t){ return String(t).replace(/₹\s*/g,'INR ').replace(/৳\s*/g,'BDT '); };
+      doc.text = function(t){ const a=Array.prototype.slice.call(arguments); a[0]=Array.isArray(t)?t.map(safe):safe(t); return rawText.apply(null,a); };
       let y = drawPDFHeader(doc, data.title, data.period);
       data.sections.forEach(function(section){
         if(section.heading) y = drawPDFSectionHeading(doc, y, section.heading, data.title, data.period);
@@ -2039,11 +2111,11 @@ function renderArchivedAccounts(){
       '<div class="acct-actions"><button class="btn btn-ghost btn-sm" onclick="unarchiveAccount(\''+a.id+'\'); renderAccounts(); toast(\'Account restored\',\'success\')">Restore</button></div></div>';
   }).join('') + '</div>';
 }
-function handleRemoveAccount(id){
+async function handleRemoveAccount(id){
   const acc=getAccount(id); if(!acc) return;
   const hasHistory = accountHasHistory(id);
   const msg = hasHistory ? ('"'+acc.name+'" has transaction history and can\'t be permanently deleted. Archive it instead? It will be hidden from selection lists but its records stay intact.') : ('Delete "'+acc.name+'"? This cannot be undone.');
-  if(confirm(msg)){ removeOrArchiveAccount(id); renderAccounts(); toast(hasHistory?'Account archived':'Account deleted','success'); }
+  if(await askConfirm(msg, hasHistory?'Archive':'Delete')){ removeOrArchiveAccount(id); renderAccounts(); toast(hasHistory?'Account archived':'Account deleted','success'); }
 }
 let selectedAcctType='cash';
 function selectAcctType(t){
@@ -2118,8 +2190,8 @@ function submitAccountForm(id){
   if(currentPage==='dashboard') renderDashboard();
 }
 
-function deleteRecordConfirm(kind,id){
-  if(confirm('Delete this record? This cannot be undone.')){
+async function deleteRecordConfirm(kind,id){
+  if(await askConfirm('Delete this record? This cannot be undone.','Delete')){
     deleteRecord(kind,id);
     toast('Record deleted','success');
     closeModal();
@@ -2910,7 +2982,7 @@ function updateCurLabelAndConvert(accSelId, labelId, amtId, noteId){
   const amt=Number(document.getElementById(amtId).value)||0;
   noteEl.textContent = acc.currency!==baseCurrency() ? ('≈ '+fmtNPR(amt*acc.rate)+' at rate '+fmtNum(acc.rate)) : '';
 }
-function submitCashTx(kind){
+async function submitCashTx(kind){
   const p = kind==='in'?'ci':'co';
   const date=document.getElementById(p+'Date').value;
   const accountId=document.getElementById(p+'Account').value;
@@ -2925,7 +2997,7 @@ function submitCashTx(kind){
     const acc=getAccount(accountId);
     const availNative = accountBalanceNative(accountId);
     if(amount > availNative + 0.01){
-      if(!confirm('This will make "'+acc.name+'" go negative ('+fmtNative(availNative-amount,acc.currency)+'). Continue anyway?')) return;
+      if(!await askConfirm('This will make "'+acc.name+'" go negative ('+fmtNative(availNative-amount,acc.currency)+'). Continue anyway?','Continue')) return;
     }
   }
   addCashTx({kind:kind,date:date,accountId:accountId,category:category,amount:amount,note:note});
@@ -2971,7 +3043,7 @@ function recalcTransferPreview(){
   else if(diff>0){ note.innerHTML = 'Sending ≈ '+fmtNPR(sentNPR)+', receiving ≈ '+fmtNPR(recvNPR)+' — <strong style="color:var(--red)">'+fmtNPR(diff)+' will be recorded as a transfer fee/loss</strong>'; }
   else { note.innerHTML = 'Sending ≈ '+fmtNPR(sentNPR)+', receiving ≈ '+fmtNPR(recvNPR)+' — <strong style="color:var(--green)">'+fmtNPR(-diff)+' will be recorded as an exchange gain</strong>'; }
 }
-function submitTransfer(){
+async function submitTransfer(){
   const date=document.getElementById('tDate').value;
   const fromAccountId=document.getElementById('tFrom').value, toAccountId=document.getElementById('tTo').value;
   const fromAmount=Number(document.getElementById('tFromAmount').value);
@@ -2984,7 +3056,7 @@ function submitTransfer(){
   const fromAcc=getAccount(fromAccountId);
   const availNative=accountBalanceNative(fromAccountId);
   if(fromAmount>availNative+0.01){
-    if(!confirm('This will make "'+fromAcc.name+'" go negative. Continue anyway?')) return;
+    if(!await askConfirm('This will make "'+fromAcc.name+'" go negative. Continue anyway?','Continue')) return;
   }
   addTransfer({date:date,fromAccountId:fromAccountId,toAccountId:toAccountId,fromAmount:fromAmount,toAmount:toAmount,note:note});
   toast('Transfer recorded','success');
@@ -3646,9 +3718,9 @@ function submitBaseCurrencyChange(){
   renderSettings();
   if(currentPage==='dashboard') renderDashboard();
 }
-function resetAllData(){
-  if(confirm('This will permanently erase ALL data in this app. This cannot be undone. Continue?')){
-    if(confirm('Are you absolutely sure? Consider exporting a backup first.')){
+async function resetAllData(){
+  if(await askConfirm('This will permanently erase ALL data in this app. This cannot be undone. Continue?','Continue')){
+    if(await askConfirm('Are you absolutely sure? Consider exporting a backup first.','Erase everything')){
       state = defaultState();
       window.state = state;
       saveState();
@@ -3672,14 +3744,14 @@ function handleImportFile(evt){
   const file = evt.target.files[0];
   if(!file) return;
   const reader = new FileReader();
-  reader.onload = function(e){
+  reader.onload = async function(e){
     try{
       const parsed = JSON.parse(e.target.result);
       if(!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.accounts)){
         toast('This file does not look like a valid Khata backup.', 'error');
         evt.target.value=''; return;
       }
-      if(!confirm('Importing will REPLACE all current data in this browser with the contents of this file. A backup of your current data will be downloaded first. Continue?')){
+      if(!await askConfirm('Importing will REPLACE all current data in this browser with the contents of this file. A backup of your current data will be downloaded first. Continue?','Import')){
         evt.target.value=''; return;
       }
       exportAllData();
@@ -3733,6 +3805,7 @@ document.getElementById('themeToggleBtn').addEventListener('click', function(){
 document.getElementById('quickExportBtn').addEventListener('click', exportAllData);
 
 function init(){
+  if(isLocked()) return; // runs again after unlock
   applyTheme();
   document.getElementById('brandNameDisplay').textContent = state.meta.businessName;
   tickTopbarDate();
@@ -3776,33 +3849,84 @@ saveState = function(){
 const baseApply = applyRemote;
 applyRemote = function(out){ baseApply(out); snap=takeSnap(); };
 
-const PIN_KEY='khata_pin_v1';
+const PIN_KEY='khata_pin_v1'; // old screen-lock hash, removed once data is encrypted
 async function hashPin(p){
   const b=await crypto.subtle.digest('SHA-256', new TextEncoder().encode('khata:'+p));
   return Array.from(new Uint8Array(b)).map(function(x){ return x.toString(16).padStart(2,'0'); }).join('');
 }
+async function encryptAll(pin){
+  const salt=crypto.getRandomValues(new Uint8Array(16));
+  const key=await deriveKey(pin, salt);
+  await writeChain;
+  vaultKey=key; vaultSalt=salt;
+  writeStore(STORAGE_KEY, JSON.stringify(state)); syncStore();
+  await writeChain;
+  if(readEnvelope(STORAGE_KEY)) localStorage.removeItem(PIN_KEY);
+}
+async function checkPin(pin){
+  await writeChain;
+  const env=readEnvelope(STORAGE_KEY);
+  if(!env) return await hashPin(pin)===localStorage.getItem(PIN_KEY);
+  try{ await openEnvelope(env, await deriveKey(pin, unb64(env.salt))); return true; }catch(e){ return false; }
+}
 async function setPin(){
-  const old=localStorage.getItem(PIN_KEY);
-  if(old && await hashPin(prompt('Current PIN')||'')!==old) return toast('Wrong PIN','error');
-  const p=prompt('New PIN (4+ characters). Leave empty to remove the lock.');
+  const has=!!vaultKey || !!localStorage.getItem(PIN_KEY);
+  if(has){
+    const cur=await askPin('Current PIN');
+    if(cur===null) return;
+    if(!await checkPin(cur)) return toast('Wrong PIN','error');
+  }
+  const p=await askPin('New PIN or passphrase (8+ characters; letters and numbers are safer). If you forget it, your data cannot be recovered. Leave empty to remove encryption.');
   if(p===null) return;
-  if(!p){ localStorage.removeItem(PIN_KEY); return toast('PIN removed','success'); }
-  if(p.length<4 || prompt('Repeat the new PIN')!==p) return toast('PINs too short or different','error');
-  localStorage.setItem(PIN_KEY, await hashPin(p)); toast('PIN set','success');
+  if(!p){
+    await writeChain; vaultKey=null; vaultSalt=null;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); syncStore(); localStorage.removeItem(PIN_KEY);
+    return toast('PIN and encryption removed','success');
+  }
+  if(p.length<8) return toast('Use at least 8 characters','error');
+  const again=await askPin('Repeat the new PIN');
+  if(again===null) return;
+  if(again!==p) return toast('PINs are different','error');
+  await encryptAll(p); toast('PIN set. Data is now encrypted','success');
 }
 function showLock(){
-  if(!localStorage.getItem(PIN_KEY)) return;
+  const encrypted=isLocked();
+  if(!encrypted && !localStorage.getItem(PIN_KEY)) return;
   const d=document.createElement('div');
-  d.style.cssText='position:fixed;inset:0;z-index:9999;background:var(--bg);display:flex;align-items:center;justify-content:center';
-  d.innerHTML='<div class="card"><div class="field"><label>Enter PIN</label><input type="password" id="lockPin"></div><div class="form-actions"><button class="btn btn-primary">Unlock</button></div></div>';
+  d.style.cssText='position:fixed;inset:0;z-index:250;background:var(--bg);display:flex;align-items:center;justify-content:center';
+  d.innerHTML='<div class="card"><div class="field"><label>Enter PIN</label><input type="text" class="masked" id="lockPin" autocomplete="off" spellcheck="false"></div><div class="form-actions"><button type="button" class="btn btn-ghost" id="lockForgot">Forgot PIN</button><button type="button" class="btn btn-primary" id="lockOpen">Unlock</button></div></div>';
   document.body.appendChild(d);
   const app=document.querySelector('.app'); if(app) app.inert=true;
+  const input=d.querySelector('input'); input.focus();
+  let busy=false;
   async function unlock(){
-    if(await hashPin(d.querySelector('input').value)===localStorage.getItem(PIN_KEY)){ d.remove(); if(app) app.inert=false; }
-    else toast('Wrong PIN','error');
+    if(busy) return; busy=true;
+    const pin=input.value;
+    try{
+      if(encrypted){
+        const env=readEnvelope(STORAGE_KEY), salt=unb64(env.salt), key=await deriveKey(pin, salt);
+        const text=await openEnvelope(env, key);
+        const syncEnv=readEnvelope(SYNC_KEY);
+        if(syncEnv) Object.assign(sync, JSON.parse(await openEnvelope(syncEnv, key)));
+        vaultKey=key; vaultSalt=salt;
+        state=loadState(text); window.state=state; snap=takeSnap();
+        init();
+      }else{
+        if(await hashPin(pin)!==localStorage.getItem(PIN_KEY)) throw new Error('wrong');
+        await encryptAll(pin);
+        toast('Your data is now encrypted. Use a PIN of 8+ characters for better safety','success');
+      }
+      d.remove(); if(app) app.inert=false;
+    }catch(e){ toast('Wrong PIN','error'); }
+    busy=false;
   }
-  d.querySelector('button').onclick=unlock;
-  d.querySelector('input').onkeydown=function(e){ if(e.key==='Enter') unlock(); };
+  d.querySelector('#lockOpen').onclick=unlock;
+  input.onkeydown=function(e){ if(e.key==='Enter') unlock(); };
+  d.querySelector('#lockForgot').onclick=async function(){
+    if(!await askConfirm('The data cannot be read without the PIN. Erase it from this browser and start over? You can then restore from a backup file or your Google Sheet.','Erase data')) return;
+    [STORAGE_KEY, SYNC_KEY, PIN_KEY].forEach(function(k){ localStorage.removeItem(k); });
+    location.reload();
+  };
 }
 showLock();
 
