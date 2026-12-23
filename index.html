@@ -582,7 +582,7 @@ function defaultState(){
     accounts:[], sales:[], purchases:[], credits:[],
     cashTx:[], transfers:[], settlements:[],
     customCategories:{ in:[], out:[] },
-    customCurrencies:[], customParties:{ customers:[], suppliers:[] },
+    customCurrencies:[], customParties:{ customers:[], suppliers:[] }, audit:[],
   };
 }
 function loadState(){
@@ -601,6 +601,7 @@ function loadState(){
       transfers: Array.isArray(p.transfers)?p.transfers:[],
       settlements: Array.isArray(p.settlements)?p.settlements:[],
       customCategories: Object.assign({in:[],out:[]}, p.customCategories||{}),
+      audit: Array.isArray(p.audit)?p.audit:[],
       customCurrencies: Array.isArray(p.customCurrencies)?p.customCurrencies:[],
       customParties: Object.assign({customers:[],suppliers:[]}, p.customParties||{}),
     };
@@ -615,8 +616,94 @@ function loadState(){
 let state = loadState();
 window.state = state; // exposed for console debugging; kept in sync on every reassignment below
 function saveState(){
-  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); queueSync(); }
   catch(e){ console.error(e); toast('Could not save data — storage may be full or unavailable.', 'error'); }
+}
+
+/* ============================================================
+   GOOGLE SHEETS SYNC (via Apps Script web app)
+   ============================================================ */
+const SYNC_KEY = 'khata_sheet_sync_v1';
+let sync = {url:'', secret:'', rev:0, dirty:false};
+try{ Object.assign(sync, JSON.parse(localStorage.getItem(SYNC_KEY)||'{}')); }catch(e){}
+let syncTimer=null, syncBusy=false, syncChanges=0, syncStatusText='';
+function syncStore(){ try{ localStorage.setItem(SYNC_KEY, JSON.stringify(sync)); }catch(e){} }
+function syncStatus(t){ syncStatusText=t; const el=document.getElementById('syncStatus'); if(el) el.textContent=t; }
+async function syncCall(body){
+  const res = await fetch(sync.url, {method:'POST', body:JSON.stringify(Object.assign({secret:sync.secret}, body))});
+  const out = await res.json();
+  if(out.error) throw new Error(out.error);
+  return out;
+}
+function queueSync(){
+  if(!sync.url) return;
+  sync.dirty=true; syncChanges++; syncStore(); syncStatus('Waiting to save…');
+  clearTimeout(syncTimer); syncTimer=setTimeout(pushSheet, 1500);
+}
+async function pushSheet(){
+  if(!sync.url || syncBusy) return;
+  syncBusy=true; const seen=syncChanges; syncStatus('Saving to Google Sheet…');
+  try{
+    const out = await syncCall({action:'save', baseRev:sync.rev, data:state});
+    if(out.conflict){
+      syncStatus('Conflict: the Sheet has newer data. Use "Load from Sheet" in Settings.');
+      toast('Not saved to Sheet: another device saved first. See Settings.','error');
+    }else{
+      sync.rev=out.rev; sync.dirty = syncChanges!==seen; syncStore();
+      syncStatus('Saved to Sheet at '+new Date().toLocaleTimeString());
+      if(sync.dirty) syncTimer=setTimeout(pushSheet, 500);
+    }
+  }catch(e){ syncStatus('Not saved to Sheet: '+e.message); toast('Google Sheet sync failed','error'); }
+  syncBusy=false;
+}
+function applyRemote(out){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(out.data));
+  state=loadState(); window.state=state;
+  sync.rev=out.rev; sync.dirty=false; syncStore();
+  applyTheme();
+  document.getElementById('brandNameDisplay').textContent=state.meta.businessName;
+  closeModal(); navigateTo(currentPage);
+}
+async function startSync(){
+  if(!sync.url) return;
+  if(sync.dirty) return pushSheet();
+  const seen=syncChanges;
+  try{
+    const out=await syncCall({action:'load'});
+    if(out.data && out.rev!==sync.rev && seen===syncChanges){ applyRemote(out); toast('Loaded latest data from Sheet','success'); }
+  }catch(e){ syncStatus('Could not reach Sheet: '+e.message); }
+}
+async function connectSheet(){
+  const url=document.getElementById('syncUrl').value.trim();
+  const secret=document.getElementById('syncSecret').value.trim();
+  if(url.indexOf('https://script.google.com/')!==0 || !secret){ toast('Enter the web app URL and your secret','error'); return; }
+  const old=Object.assign({}, sync);
+  sync={url:url, secret:secret, rev:0, dirty:false};
+  try{
+    const out=await syncCall({action:'load'});
+    if(!out.data){ syncStore(); queueSync(); toast('Connected. Uploading your data','success'); }
+    else if(confirm('The Sheet already has data. Replace this browser\'s data with it? A backup downloads first.')){
+      exportAllData(); applyRemote(out);
+    }else{ sync=old; }
+  }catch(e){ sync=old; toast('Connection failed: '+e.message,'error'); }
+  if(currentPage==='settings') renderSettings();
+}
+async function loadFromSheet(){
+  if(!confirm('Replace this browser\'s data with the Sheet\'s data? A backup downloads first.')) return;
+  try{
+    const out=await syncCall({action:'load'});
+    if(!out.data) return toast('The Sheet is empty','error');
+    exportAllData(); applyRemote(out); toast('Loaded from Sheet','success');
+  }catch(e){ toast('Load failed: '+e.message,'error'); }
+}
+function disconnectSheet(){ clearTimeout(syncTimer); sync={url:'',secret:'',rev:0,dirty:false}; syncStore(); syncStatus(''); renderSettings(); }
+function syncCardHtml(){
+  return '<div class="card"><div class="section-head"><h2>Google Sheet Sync</h2><p>Saves every change to your own Sheet.</p></div>'+
+    '<div class="field"><label>Apps Script Web App URL</label><input type="text" id="syncUrl" value="'+escapeHtml(sync.url)+'"></div>'+
+    '<div class="field" style="margin-top:12px"><label>Secret</label><input type="password" id="syncSecret" value="'+escapeHtml(sync.secret)+'"></div>'+
+    '<div class="hint" id="syncStatus" style="margin-top:8px">'+escapeHtml(syncStatusText || (sync.url?'Connected':'Not connected'))+'</div>'+
+    '<div class="form-actions">'+(sync.url?'<button class="btn btn-ghost" onclick="disconnectSheet()">Disconnect</button><button class="btn" onclick="loadFromSheet()">Load from Sheet</button><button class="btn" onclick="pushSheet()">Save now</button>':'')+
+    '<button class="btn btn-primary" onclick="connectSheet()">Connect</button></div></div>';
 }
 
 function uid(prefix){ return prefix+'_'+Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
@@ -3387,7 +3474,7 @@ function renderSettings(){
             '<input type="file" id="logoFileInput" accept="image/*" style="display:none" onchange="handleLogoUpload(event)">'+
           '</div><div class="hint" style="margin-top:6px">PNG or JPG, resized automatically to keep things fast.</div></div>'+
         '<div class="form-actions"><button class="btn btn-primary" onclick="saveBizName()">Save</button></div></div>'+
-      '<div class="card"><div class="section-head"><h2>Backup &amp; Restore</h2><p>Your data lives only in this browser. Export regularly to avoid losing it.</p></div>'+
+      '<div class="card"><div class="section-head"><h2>Backup &amp; Restore</h2><p>Data is stored in this browser (and your Sheet, if connected). Export regularly to avoid losing it.</p></div>'+
         '<div class="btn-group">'+
           '<button class="btn btn-primary" onclick="exportAllData()">'+icon('download')+' Export All Data (JSON)</button>'+
           '<button class="btn" onclick="document.getElementById(\'importFileInput\').click()">'+icon('upload')+' Import Data (JSON)</button>'+
@@ -3400,6 +3487,7 @@ function renderSettings(){
         '</div></div>'+
       '<div class="card"><div class="section-head"><h2>Currency Rates</h2><p>Quick view of every account\'s current rate to '+baseCurrency()+'.</p></div>'+rateOverviewHtml()+'</div>'+
     '</div><div>'+
+      syncCardHtml()+
       '<div class="card"><div class="section-head"><h2>Appearance</h2></div>'+
         '<p style="font-size:12.5px; color:var(--text-dim); margin-bottom:10px">Current theme: <strong>'+(state.meta.theme==='dark'?'Dark':'Light')+'</strong></p>'+
         '<button class="btn btn-block" onclick="toggleThemeFromSettings()">Switch to '+(state.meta.theme==='dark'?'Light':'Dark')+' Mode</button></div>'+
@@ -3605,6 +3693,9 @@ function handleImportFile(evt){
         cashTx: Array.isArray(parsed.cashTx)?parsed.cashTx:[],
         transfers: Array.isArray(parsed.transfers)?parsed.transfers:[],
         settlements: Array.isArray(parsed.settlements)?parsed.settlements:[],
+        audit: Array.isArray(parsed.audit)?parsed.audit:[],
+        customCurrencies: Array.isArray(parsed.customCurrencies)?parsed.customCurrencies:[],
+        customParties: Object.assign({customers:[],suppliers:[]}, parsed.customParties||{}),
         customCategories: Object.assign({in:[],out:[]}, parsed.customCategories||{}),
       };
       if(merged.meta.theme!=='light') merged.meta.theme='dark';
@@ -3647,8 +3738,107 @@ function init(){
   tickTopbarDate();
   const startPage = location.hash ? location.hash.slice(1) : 'dashboard';
   navigateTo(startPage);
+  startSync();
 }
 if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded', init); } else { init(); }
+</script>
+<script>
+/* ====== AUDIT LOG, BALANCE WARNING, PIN LOCK, INVOICE ====== */
+const AUDIT_KINDS = ['accounts','sales','purchases','credits','cashTx','transfers','settlements'];
+function takeSnap(){
+  const s={rows:{}, neg:{}};
+  AUDIT_KINDS.forEach(function(k){ state[k].forEach(function(r){ s.rows[k+':'+r.id]=JSON.stringify(r); }); });
+  state.accounts.forEach(function(a){ s.neg[a.id]=accountBalanceNative(a.id)<-0.004; });
+  return s;
+}
+let snap = takeSnap();
+function describe(json){
+  const r=JSON.parse(json);
+  return [r.date, r.customer||r.supplier||r.name||r.party||r.category, r.amount!=null?r.amount:r.balance].filter(function(x){ return x!=null && x!==''; }).join(' · ');
+}
+const baseSave = saveState;
+saveState = function(){
+  const now=takeSnap(), at=nowISOTime(), log=[];
+  Object.keys(now.rows).forEach(function(key){
+    if(!snap.rows[key]) log.push({at:at, action:'Added', kind:key.split(':')[0], info:describe(now.rows[key])});
+    else if(snap.rows[key]!==now.rows[key]) log.push({at:at, action:'Edited', kind:key.split(':')[0], info:describe(snap.rows[key])+' → '+describe(now.rows[key])});
+  });
+  Object.keys(snap.rows).forEach(function(key){
+    if(!now.rows[key]) log.push({at:at, action:'Deleted', kind:key.split(':')[0], info:describe(snap.rows[key])});
+  });
+  state.audit = log.concat(state.audit||[]).slice(0,500);
+  state.accounts.forEach(function(a){
+    if(now.neg[a.id] && !snap.neg[a.id]) toast('Warning: "'+a.name+'" is now below zero','error');
+  });
+  snap=now;
+  baseSave();
+};
+const baseApply = applyRemote;
+applyRemote = function(out){ baseApply(out); snap=takeSnap(); };
+
+const PIN_KEY='khata_pin_v1';
+async function hashPin(p){
+  const b=await crypto.subtle.digest('SHA-256', new TextEncoder().encode('khata:'+p));
+  return Array.from(new Uint8Array(b)).map(function(x){ return x.toString(16).padStart(2,'0'); }).join('');
+}
+async function setPin(){
+  const old=localStorage.getItem(PIN_KEY);
+  if(old && await hashPin(prompt('Current PIN')||'')!==old) return toast('Wrong PIN','error');
+  const p=prompt('New PIN (4+ characters). Leave empty to remove the lock.');
+  if(p===null) return;
+  if(!p){ localStorage.removeItem(PIN_KEY); return toast('PIN removed','success'); }
+  if(p.length<4 || prompt('Repeat the new PIN')!==p) return toast('PINs too short or different','error');
+  localStorage.setItem(PIN_KEY, await hashPin(p)); toast('PIN set','success');
+}
+function showLock(){
+  if(!localStorage.getItem(PIN_KEY)) return;
+  const d=document.createElement('div');
+  d.style.cssText='position:fixed;inset:0;z-index:9999;background:var(--bg);display:flex;align-items:center;justify-content:center';
+  d.innerHTML='<div class="card"><div class="field"><label>Enter PIN</label><input type="password" id="lockPin"></div><div class="form-actions"><button class="btn btn-primary">Unlock</button></div></div>';
+  document.body.appendChild(d);
+  const app=document.querySelector('.app'); if(app) app.inert=true;
+  async function unlock(){
+    if(await hashPin(d.querySelector('input').value)===localStorage.getItem(PIN_KEY)){ d.remove(); if(app) app.inert=false; }
+    else toast('Wrong PIN','error');
+  }
+  d.querySelector('button').onclick=unlock;
+  d.querySelector('input').onkeydown=function(e){ if(e.key==='Enter') unlock(); };
+}
+showLock();
+
+function printInvoice(id){
+  const s=state.sales.find(function(x){ return x.id===id; }); if(!s) return;
+  const total=Number(s.amount)||0, pan=state.meta.panNumber||'', vat=state.meta.vatEnabled ? total-total/1.13 : 0;
+  const row=function(a,b){ return '<tr><td>'+a+'</td><td style="text-align:right">'+b+'</td></tr>'; };
+  const w=window.open('','_blank'); if(!w) return toast('Allow pop-ups to print invoices','error');
+  w.document.write('<meta charset="utf-8"><title>Invoice</title><style>body{font-family:sans-serif;max-width:640px;margin:32px auto}table{width:100%;border-collapse:collapse}td{padding:8px;border-bottom:1px solid #ccc}</style>'+
+    '<h2>'+escapeHtml(state.meta.businessName)+'</h2>'+(pan?'<p>PAN/VAT: '+escapeHtml(pan)+'</p>':'')+
+    '<h3>Invoice '+escapeHtml(s.id.slice(-8).toUpperCase())+'</h3><p>Date: '+fmtDate(s.date)+'<br>Customer: '+escapeHtml(s.customer)+'</p><table>'+
+    row(escapeHtml(s.description||'Sale'), fmtNPR(total-vat))+(vat?row('VAT 13%', fmtNPR(vat)):'')+row('<b>Total</b>','<b>'+fmtNPR(total)+'</b>')+'</table>');
+  w.document.close(); w.print();
+}
+const baseDetail = openTransactionDetail;
+openTransactionDetail = function(kind,id){
+  baseDetail.apply(this, arguments);
+  if(kind!=='sale') return;
+  const b=document.createElement('button'); b.className='btn'; b.textContent='Print invoice'; b.onclick=function(){ printInvoice(id); };
+  document.getElementById('modalBody').appendChild(b);
+};
+function saveInvoiceSettings(){
+  state.meta.panNumber=document.getElementById('setPan').value.trim();
+  state.meta.vatEnabled=document.getElementById('setVat').checked;
+  saveState(); toast('Invoice settings saved','success');
+}
+const baseSettings = renderSettings;
+renderSettings = function(){
+  baseSettings();
+  const rows=(state.audit||[]).slice(0,50).map(function(l){ return '<tr><td>'+fmtDateTime(l.at)+'</td><td>'+escapeHtml(l.action+' '+l.kind)+'</td><td>'+escapeHtml(l.info)+'</td></tr>'; }).join('');
+  document.getElementById('page-settings').insertAdjacentHTML('beforeend',
+    '<div class="card"><div class="section-head"><h2>Invoice &amp; Security</h2></div><div class="field"><label>PAN / VAT number</label><input type="text" id="setPan" value="'+escapeHtml(state.meta.panNumber||'')+'"></div>'+
+    '<label style="display:block;margin-top:10px"><input type="checkbox" id="setVat" '+(state.meta.vatEnabled?'checked':'')+'> Sale amounts include 13% VAT</label>'+
+    '<div class="form-actions"><button class="btn" onclick="setPin()">Set / change PIN</button><button class="btn btn-primary" onclick="saveInvoiceSettings()">Save</button></div></div>'+
+    '<div class="card"><div class="section-head"><h2>Audit Log</h2><p>Latest 50 changes.</p></div><div class="table-wrap"><table><tbody>'+(rows||'<tr><td>No changes yet.</td></tr>')+'</tbody></table></div></div>');
+};
 </script>
 </body>
 </html>
