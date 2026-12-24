@@ -627,6 +627,11 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{border-radius:var(-
 .stat-label,.field label,th{letter-spacing:.05em;font-weight:700}
 }
 @media screen and (max-width:700px){.card{padding:16px}input,select,textarea{font-size:16px!important}}
+/* flat panels: no blur, no glow */
+@media screen{
+body{background-image:none}
+.card,.stat-card,.mini-stat,.summary-chip,.sidebar,.topbar,#modalBox,.ask-dialog{background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
+}
 </style>
 </head>
 <body data-theme="dark">
@@ -3346,8 +3351,8 @@ function renderAI(){
     '<div class="card"><div class="field full"><label>Say what happened</label><input type="text" id="aiText" placeholder="e.g. Ram bought 500 points for 450, paid cash"></div>'+
     '<div class="field"><label>Voice language</label><select id="aiLang"><option value="ne-NP">Nepali</option><option value="en-US">English</option></select></div>'+
     '<div class="error-text" id="aiError"></div><div class="form-actions"><button class="btn" onclick="listenAI()">🎤 Speak</button><button class="btn btn-primary" id="aiGo" onclick="runAI()">Fill the form</button></div></div>'+
-    '<div class="card"><div class="section-head"><h2>AI Connection</h2></div><div class="form-grid"><div class="field full"><label>Apps Script web app URL</label><input type="url" id="aiUrl" value="'+escapeAttr(c.url||'')+'"></div>'+
-    '<div class="field"><label>Passcode</label><input type="password" id="aiPass" value="'+escapeAttr(c.passcode||'')+'"></div></div><div class="form-actions"><button class="btn" onclick="saveAIConfig()">Save connection</button></div></div>';
+    '<div class="card"><div class="section-head"><h2>AI Connection</h2></div><div class="form-grid"><div class="field full"><label>Apps Script web app URL</label><input type="url" autocomplete="off" id="aiUrl" value="'+escapeAttr(c.url||'')+'"></div>'+
+    '<div class="field"><label>Passcode</label><input type="text" class="masked" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" id="aiPass" value="'+escapeAttr(c.passcode||'')+'"></div></div><div class="form-actions"><button class="btn" onclick="saveAIConfig()">Save connection</button></div></div>';
 }
 function listenAI(){
   const R=window.SpeechRecognition||window.webkitSpeechRecognition, err=document.getElementById('aiError');
@@ -3396,7 +3401,37 @@ function findDues(name){
   state.credits.forEach(function(x){ if(x.type==='given') add('credit',x,x.party,creditDue(x)); });
   return out.sort(function(a,b){ return a.date.localeCompare(b.date); });
 }
+/* read "<account> ma receive" and "<account> bata paid" straight from the sentence */
+function accountsFromText(r, text){
+  const t=' '+String(text).toLowerCase()+' ';
+  const find=function(after){
+    const hit=function(words){ return words && new RegExp(words.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s*')+'\\s*(?:'+after+')(?![a-z])').test(t); };
+    let list=activeAccounts().filter(function(a){ return hit(a.name.toLowerCase().trim()); });
+    if(!list.length) list=activeAccounts().filter(function(a){ return a.name.toLowerCase().split(/\s+/).some(function(w){ return w.length>3 && hit(w); }); });
+    return list.length===1?list[0]:null;
+  };
+  const into=find('ma\\s+rec[a-z]*|मा'), from=find('bata|बाट');
+  if(!into && !from) return r;
+  const out=Object.assign({},r);
+  const qty=function(a){
+    const m=t.match(new RegExp('(\\d+(?:\\.\\d+)?)\\s*'+String(a.currency).toLowerCase()+'(?![a-z])')) || t.match(/paid\s*(\d+(?:\.\d+)?)/);
+    return m?Number(m[1]):0;
+  };
+  if(into && from && into.currency===baseCurrency() && from.currency!==baseCurrency()){
+    /* money comes in and stock goes out: this is a sale */
+    Object.assign(out,{type:'sale', account:into.name, paid:r.amount, stock_account:from.name, stock_amount:qty(from)||r.stock_amount});
+  } else if(out.type==='purchase'){
+    if(from){ out.account=from.name; out.paid=from.currency===baseCurrency()?(r.paid||r.amount):(qty(from)||r.paid); }
+    if(into) out.to_account=into.name;
+  }
+  return out;
+}
 function fillFromAI(r, text){
+  r=accountsFromText(r, text);
+  /* "<name> le ... kinyo / buy garayo" means that person bought from us */
+  const who=String(text).trim().match(/^(\S+)\s+le\s.*?(kiny|kinn|kine|(buy|kharid)\s+gar)/i);
+  if(who && !/^(maile|hamile|ma)$/i.test(who[1]) && (r.type==='sale'||r.type==='purchase')) r=Object.assign({},r,{type:'sale', name:who[1]});
+  if(r.type==='sale' && /udh?h?aa?ro|उधारो/i.test(text) && !/receive|diyo/i.test(text)) r=Object.assign({},r,{paid:0});
   const match=matchName(r.name); r=Object.assign({},r,{name:match.name});
   const date=(r.bs_date&&adFromBS(r.bs_date))||r.date||todayISO(), due=(r.bs_due_date&&adFromBS(r.bs_due_date))||r.due_date;
   const idOf=function(n){ const a=activeAccounts().find(function(x){ return x.name===n; }); return a?a.id:''; };
@@ -3412,7 +3447,8 @@ function fillFromAI(r, text){
     set({sale:'sDate',purchase:'pDate',credit:'cDate'}[tab],date); set({sale:'sDueDate',purchase:'pDueDate',credit:'cDueDate'}[tab],due);
     if(tab==='sale' && idOf(r.stock_account)){ set('sPayAccount',idOf(r.stock_account)); updateSalePayPreview(); set('sPayAmount',r.stock_amount); updateSalePayPreview(); }
     if(tab==='sale'){ set('sCustomer',r.name); set('sDescription',r.description); set('sAmount',r.amount); if(r.paid>0&&accId){ set('sAccount',accId); updateSalePreview(); set('sReceived',r.paid); updateSalePreview(); } }
-    if(tab==='purchase'){ set('pSupplier',r.name); set('pDescription',r.description); set('pAmount',r.amount); if(r.paid>0&&accId){ set('pAccount',accId); updatePurchasePreview(); set('pPaid',r.paid); updatePurchasePreview(); } }
+    if(tab==='purchase'){ set('pSupplier',r.name); set('pDescription',r.description); set('pAmount',r.amount); if(r.paid>0&&accId){ set('pAccount',accId); updatePurchasePreview(); set('pPaid',r.paid); updatePurchasePreview(); }
+      if(idOf(r.to_account)){ set('pReceiveAccount',idOf(r.to_account)); updatePurchaseReceivePreview(); } }
     if(tab==='credit'){ set('cParty',r.name); set('cAmount',r.amount); set('cNotes',r.description); set('cAccount',accId); updateCreditPreview(); }
   } else if(t==='cash_in'||t==='cash_out'){
     const k=t==='cash_in'?'ci':'co';
@@ -6514,6 +6550,29 @@ function showVAT(){
   const out=state.meta.vatEnabled?vat(state.sales):0, inn=vat(state.purchases.filter(function(x){ return x.vatBill; }));
   document.getElementById('vatResult').textContent='VAT on sales: '+fmtNPR(out)+' · VAT on purchases: '+fmtNPR(inn)+' · '+(out>=inn?'Net payable: ':'Net credit: ')+fmtNPR(Math.abs(out-inn));
 }
+/* daily closing summary */
+function closingText(day){
+  const p=day.split('-').map(Number), d=new Date(Date.UTC(p[0],p[1]-1,p[2]-1)).toISOString().slice(0,10);
+  const on=function(l){ return l.filter(function(x){ return x.date===day; }); };
+  const sum=function(l,f){ return l.reduce(function(t,x){ return t+(Number(f(x))||0); },0); };
+  const sales=on(state.sales), buys=on(state.purchases), tx=on(state.cashTx);
+  const due=sum(state.sales,function(x){ return Math.max(0,saleDue(x)); })+sum(state.pointTx,function(x){ return Math.max(0,pointDue(x)); })+sum(state.credits.filter(function(c){ return c.type==='given'; }),creditDue);
+  return ['Daily closing '+day+' ('+bsDate(day)+')',
+    'Sales ('+sales.length+'): '+fmtNPR(sum(sales,function(x){ return x.amount; })),
+    'Purchases ('+buys.length+'): '+fmtNPR(sum(buys,function(x){ return x.amount; })),
+    'Other cash in: '+fmtNPR(sum(tx.filter(function(t){ return t.kind==='in'; }),cashTxNPR)),
+    'Cash out: '+fmtNPR(sum(tx.filter(function(t){ return t.kind==='out'; }),cashTxNPR)),
+    'Net profit: '+fmtNPR(calcCore(day).netProfit-calcCore(d).netProfit),
+    'Total to collect now: '+fmtNPR(due)].join('\n');
+}
+function showClosing(){ const v=document.getElementById('closeDay').value; if(v) document.getElementById('closeText').textContent=closingText(v); }
+function shareClosing(){ window.open('https://wa.me/?text='+encodeURIComponent(document.getElementById('closeText').textContent),'_blank'); }
+const baseDashboard = renderDashboard;
+renderDashboard = function(){
+  baseDashboard.apply(this, arguments);
+  document.getElementById('page-dashboard').insertAdjacentHTML('beforeend','<div class="card"><div class="section-head"><h2>Daily Closing</h2></div><div class="field"><label>Day</label><input type="date" id="closeDay" value="'+todayISO()+'" onchange="showClosing()"></div><p id="closeText" class="mt-10" style="white-space:pre-line"></p><div class="form-actions"><button class="btn" onclick="shareClosing()">Share on WhatsApp</button></div></div>');
+  showClosing();
+};
 const baseSettings = renderSettings;
 renderSettings = function(){
   baseSettings();
