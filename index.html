@@ -3426,8 +3426,20 @@ function accountsFromText(r, text){
   }
   return out;
 }
+/* read "80 UC from Unipin" straight from the sentence */
+function stockFromText(r, text){
+  if(r.type!=='points_use' && r.type!=='sale') return r;
+  const t=String(text).toLowerCase();
+  const hits=activeAccounts().filter(function(a){ return a.currency!==baseCurrency(); }).map(function(a){
+    const name=a.name.toLowerCase().trim().replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s*'), cur=String(a.currency).toLowerCase(), num='(\\d+(?:\\.\\d+)?)\\s*';
+    const m=t.match(new RegExp(num+cur+'\\s+from\\s+'+name)) || t.match(new RegExp(name+'\\s+(?:bata|बाट)\\s+(?:paid\\s*)?'+num+cur));
+    return m?{stock_account:a.name, stock_amount:Number(m[1])}:null;
+  }).filter(Boolean);
+  return hits.length===1?Object.assign({}, r, hits[0]):r;
+}
 function fillFromAI(r, text){
   r=accountsFromText(r, text);
+  r=stockFromText(r, text);
   /* "<name> le ... kinyo / buy garayo" means that person bought from us */
   const who=String(text).trim().match(/^(\S+)\s+le\s.*?(kiny|kinn|kine|(buy|kharid)\s+gar)/i);
   if(who && !/^(maile|hamile|ma)$/i.test(who[1]) && (r.type==='sale'||r.type==='purchase')) r=Object.assign({},r,{type:'sale', name:who[1]});
