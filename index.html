@@ -647,6 +647,7 @@ input.masked{-webkit-text-security:disc;}
       <section class="page" id="page-accounts"></section>
       <section class="page" id="page-newentry"></section>
       <section class="page" id="page-cashtx"></section>
+      <section class="page" id="page-points"></section>
       <section class="page" id="page-sales-report"></section>
       <section class="page" id="page-purchase-report"></section>
       <section class="page" id="page-moneyflow-report"></section>
@@ -763,7 +764,7 @@ function defaultState(){
   return {
     meta:{ businessName:'My Business', theme:'auto', baseCurrency:'NPR', logoDataUrl:null },
     accounts:[], sales:[], purchases:[], credits:[],
-    cashTx:[], transfers:[], settlements:[],
+    cashTx:[], transfers:[], settlements:[], pointTx:[],
     customCategories:{ in:[], out:[] },
     customCurrencies:[], customParties:{ customers:[], suppliers:[] }, audit:[],
   };
@@ -817,6 +818,7 @@ function loadState(text){
       cashTx: Array.isArray(p.cashTx)?p.cashTx:[],
       transfers: Array.isArray(p.transfers)?p.transfers:[],
       settlements: Array.isArray(p.settlements)?p.settlements:[],
+      pointTx: Array.isArray(p.pointTx)?p.pointTx:[],
       customCategories: Object.assign({in:[],out:[]}, p.customCategories||{}),
       audit: Array.isArray(p.audit)?p.audit:[],
       customCurrencies: Array.isArray(p.customCurrencies)?p.customCurrencies:[],
@@ -1022,6 +1024,7 @@ function accountBalanceNative(accountId, asOfDate){
     if(t.kind==='in') bal += (Number(t.amount)||0);
     if(t.kind==='out') bal -= (Number(t.amount)||0);
   });
+  state.pointTx.forEach(function(x){ if(!inRange(x.date)) return; if(x.accountId===accountId) bal += (Number(x.native)||0); if(x.payAccountId===accountId) bal -= (Number(x.payNative)||0); });
   state.transfers.forEach(function(t){
     if(!inRange(t.date)) return;
     if(t.fromAccountId===accountId) bal -= (Number(t.fromAmount)||0);
@@ -1030,7 +1033,7 @@ function accountBalanceNative(accountId, asOfDate){
   state.settlements.forEach(function(st){
     if(!inRange(st.date)) return;
     if(st.accountId!==accountId) return;
-    if(st.refType==='sale') bal += (Number(st.amountNative)||0);
+    if(st.refType==='sale'||st.refType==='points') bal += (Number(st.amountNative)||0);
     if(st.refType==='purchase') bal -= (Number(st.amountNative)||0);
     if(st.refType==='credit'){
       const c = state.credits.find(function(x){ return x.id===st.refId; });
@@ -1064,6 +1067,7 @@ function accountHistoricalCostNPR(accountId, asOfDate){
     if(p.accountId===accountId) cost -= (Number(p.paidNative)||0) * snapOr(p.accountRateSnap, acc);
     if(p.receiveAccountId===accountId) cost += (Number(p.receiveNative)||0) * snapOr(p.receiveAccountRateSnap, acc);
   });
+  state.pointTx.forEach(function(x){ if(!inRange(x.date)) return; if(x.accountId===accountId) cost += (Number(x.native)||0) * snapOr(x.rateSnap, acc); if(x.payAccountId===accountId) cost -= (Number(x.payNative)||0) * snapOr(x.payRateSnap, acc); });
   state.credits.forEach(function(c){
     if(!inRange(c.date)) return;
     if(c.accountId===accountId){
@@ -1088,7 +1092,7 @@ function accountHistoricalCostNPR(accountId, asOfDate){
     if(!inRange(st.date)) return;
     if(st.accountId!==accountId) return;
     const rate = snapOr(st.rateSnap, acc);
-    if(st.refType==='sale') cost += (Number(st.amountNative)||0)*rate;
+    if(st.refType==='sale'||st.refType==='points') cost += (Number(st.amountNative)||0)*rate;
     if(st.refType==='purchase') cost -= (Number(st.amountNative)||0)*rate;
     if(st.refType==='credit'){
       const c = state.credits.find(function(x){ return x.id===st.refId; });
@@ -1165,6 +1169,147 @@ function purchaseExchangeSpreadNPR(p){
   return (Number(p.amount)||0) - receiveNPR;
 }
 
+/* ===== Shared customer points (one pool for all customers) ===== */
+function pointsPool(asOfDate){
+  return state.pointTx.reduce(function(t,x){
+    if(asOfDate && x.date>asOfDate) return t;
+    const sign = x.type==='deposit' ? 1 : -1;
+    t.points = Math.round((t.points + sign*x.points)*100)/100;
+    t.value += sign*x.value;
+    if(sign<0){ t.earned += x.value; t.cogs += pointCogs(x); }
+    return t;
+  }, {points:0, value:0, earned:0, cogs:0});
+}
+let editPointId=null;
+function pointDue(x, asOf){ return x.type==='deposit' ? x.value-(Number(x.native)||0)*(x.rateSnap||1)-settledNPRFor('points',x.id,asOf) : 0; }
+function pointCogs(x){ return (Number(x.payNative)||0)*(x.payRateSnap||0); }
+/* Re-values every use in date order; returns null if the balance would ever go below zero */
+function revaluePoints(list){
+  const out=list.map(function(x){ return Object.assign({},x); }).sort(function(a,b){ return a.date.localeCompare(b.date)||a.createdAt.localeCompare(b.createdAt); });
+  let pts=0, val=0;
+  for(const x of out){
+    if(x.type==='use'){
+      if(x.points>pts+0.001) return null;
+      x.value = Math.abs(x.points-pts)<0.001 ? val : val*x.points/pts;
+      pts-=x.points; val-=x.value;
+    } else { pts+=x.points; val+=x.value; }
+    pts=Math.round(pts*100)/100;
+  }
+  return out;
+}
+function renderPoints(){
+  const pool=pointsPool(), ed=state.pointTx.find(function(x){ return x.id===editPointId; });
+  const price=state.meta.pointPrice||'';
+  const field=function(l,h){ return '<div class="field"><label>'+l+'</label>'+h+'</div>'; };
+  const input=function(id,type,v,extra){ return '<input type="'+type+'" id="'+id+'" value="'+escapeAttr(v==null?'':v)+'" step="any" '+(extra||'')+'>'; };
+  const form=function(p,type,title){
+    const e=ed&&ed.type===type?ed:null, g=e||{};
+    let extra;
+    if(type==='deposit') extra=field('Total Price ('+baseCurrency()+')',input(p+'Price','number',g.value))+
+      field('Paid Now <span class="text-dim">(account currency, 0 = credit)</span>',input(p+'Paid','number',g.native))+
+      field('Received Into','<select id="'+p+'Account">'+acctOptions(g.accountId,null,'— Not paid (credit) —')+'</select>')+field('Due Date (optional)',input(p+'Due','date',g.dueDate));
+    else extra=field('Deduct From Stock <span class="text-dim">(optional)</span>','<select id="'+p+'Stock">'+acctOptions(g.payAccountId,null,'— None —')+'</select>')+
+      field('Stock Amount',input(p+'StockAmt','number',g.payNative));
+    return '<div class="card"><div class="section-head"><h2>'+(e?'Edit: ':'')+title+'</h2></div><div class="form-grid">'+
+      field('Date',input(p+'Date','date',g.date||todayISO()))+
+      field('Customer Name',input(p+'Customer','text',g.customer,'list="pointNameList" autocomplete="off"'))+
+      field('Points',input(p+'Points','number',g.points,type==='deposit'?'oninput="fillPointPrice()"':''))+extra+
+      '</div><div class="error-text" id="'+p+'Error"></div><div class="form-actions">'+
+      (e?'<button class="btn btn-ghost" onclick="editPoints(null)">Cancel</button>':'')+
+      '<button class="btn btn-primary" onclick="submitPoints(\''+p+'\')">'+(e?'Save Changes':title)+'</button></div></div>';
+  };
+  document.getElementById('page-points').innerHTML=
+    '<div class="section-head"><div><h2>Shared balance: <span class="mono">'+fmtNum(pool.points)+' points</span></h2><p>Unused value: '+fmtNPR(pool.value)+'</p></div>'+
+    '<div class="btn-group"><button class="btn" onclick="exportPoints()">Export CSV</button><button class="btn" onclick="downloadReportPDF(\'points\')">PDF</button></div></div>'+partyDatalistHtml('pointNameList','customers')+
+    '<div class="card"><div class="form-grid">'+field('Price of 1 point ('+baseCurrency()+', optional)',input('ptPrice','number',price,'onchange="setPointPrice(this.value)"'))+'</div></div>'+
+    form('pd','deposit','Deposit Points')+form('pu','use','Use Points')+
+    '<div class="card"><div class="form-grid">'+field('Search customer',input('ptSearch','search','','oninput="renderPointTables()"'))+field('From',input('ptFrom','date','','onchange="renderPointTables()"'))+field('To',input('ptTo','date','','onchange="renderPointTables()"'))+'</div></div><div id="pointTables"></div>';
+  renderPointTables();
+}
+function renderPointTables(){
+  const list=filteredPoints();
+  const by={};
+  list.forEach(function(x){
+    const k=x.customer.toLowerCase(), t=by[k]||(by[k]={name:x.customer,dep:0,use:0,due:0});
+    if(x.type==='deposit') t.dep+=x.points; else t.use+=x.points;
+    t.due+=Math.max(0,pointDue(x));
+  });
+  const table=function(title,heads,rows){ return '<div class="card"><div class="section-head"><h2>'+title+'</h2></div><div class="table-wrap"><table><thead><tr>'+
+    heads.map(function(h){ return '<th>'+h+'</th>'; }).join('')+'</tr></thead><tbody>'+(rows||'<tr class="empty-row"><td colspan="'+heads.length+'">Nothing yet.</td></tr>')+'</tbody></table></div></div>'; };
+  document.getElementById('pointTables').innerHTML=
+    table('Customer Summary',['Customer','Deposited','Used','Unpaid'],Object.values(by).map(function(t){
+      return '<tr><td>'+escapeHtml(t.name)+'</td><td>'+fmtNum(t.dep)+'</td><td>'+fmtNum(t.use)+'</td><td>'+fmtNPR(t.due)+'</td></tr>'; }).join(''))+
+    table('Points History',['Date','Customer','Points','Value','Unpaid',''],list.slice().reverse().map(function(x){
+      const due=Math.max(0,pointDue(x));
+      return '<tr><td>'+fmtDate(x.date)+(x.dueDate&&due>0.004?'<br><small>Due '+fmtDate(x.dueDate)+'</small>':'')+'</td><td>'+escapeHtml(x.customer)+'</td><td>'+(x.type==='deposit'?'+':'−')+fmtNum(x.points)+'</td><td>'+fmtNPR(x.value)+'</td><td>'+
+        (due>0.004?'<button class="btn btn-sm" onclick="openSettleModal(\'points\',\''+x.id+'\')">Collect '+fmtNPR(due)+'</button>':'—')+'</td><td>'+
+        '<button class="btn btn-ghost btn-sm" onclick="printPointReceipt(\''+x.id+'\')">Receipt</button><button class="btn btn-ghost btn-sm" onclick="editPoints(\''+x.id+'\')">'+icon('edit')+'</button><button class="btn btn-ghost btn-sm" onclick="deletePoints(\''+x.id+'\')">'+icon('trash')+'</button></td></tr>'; }).join(''))+
+    table('Payment History',['Date','Customer','Amount','Account',''],state.settlements.filter(function(t){ return t.refType==='points' && list.some(function(x){ return x.id===t.refId; }); }).reverse().map(function(t){
+      const x=state.pointTx.find(function(v){ return v.id===t.refId; }), a=getAccount(t.accountId);
+      return '<tr><td>'+fmtDate(t.date)+'</td><td>'+escapeHtml(x.customer)+'</td><td>'+fmtNative(t.amountNative,a.currency)+'</td><td>'+escapeHtml(a.name)+'</td><td><button class="btn btn-ghost btn-sm" onclick="deletePointPayment(\''+t.id+'\')">'+icon('trash')+'</button></td></tr>'; }).join(''));
+}
+function filteredPoints(){
+  const v=function(id){ const el=document.getElementById(id); return el?el.value.trim():''; };
+  const q=v('ptSearch').toLowerCase(), from=v('ptFrom'), to=v('ptTo');
+  return state.pointTx.filter(function(x){ return x.customer.toLowerCase().includes(q) && (!from||x.date>=from) && (!to||x.date<=to); });
+}
+async function deletePointPayment(id){
+  if(!(await askConfirm('Delete this collected payment? The amount becomes unpaid again.','Delete'))) return;
+  deleteRecord('settlement',id); renderPoints();
+}
+function printPointReceipt(id){
+  const x=state.pointTx.find(function(t){ return t.id===id; }); if(!x) return;
+  const w=window.open('','_blank'); if(!w){ toast('Allow pop-ups to print the receipt','error'); return; }
+  const line=function(a,b){ return '<p><b>'+a+':</b> '+escapeHtml(b)+'</p>'; };
+  w.document.write('<title>Receipt</title><body style="font-family:sans-serif;padding:20px"><h2>'+escapeHtml(state.meta.businessName)+'</h2><h3>Points '+(x.type==='deposit'?'Deposit':'Use')+' Receipt</h3>'+
+    line('Date',fmtDate(x.date))+line('Customer',x.customer)+line('Points',fmtNum(x.points))+line('Value',fmtNPR(x.value))+
+    (x.type==='deposit'?line('Paid',fmtNPR(x.value-pointDue(x)))+line('Unpaid',fmtNPR(Math.max(0,pointDue(x)))):''));
+  w.document.close(); w.print();
+}
+function setPointPrice(v){ state.meta.pointPrice=Number(v)>0?Number(v):null; saveState(); }
+function fillPointPrice(){
+  const pr=state.meta.pointPrice, n=Number(document.getElementById('pdPoints').value);
+  if(pr) document.getElementById('pdPrice').value=Math.round(pr*n*100)/100;
+}
+function editPoints(id){ editPointId=id; renderPoints(); const x=state.pointTx.find(function(t){ return t.id===id; }); if(x) document.getElementById(x.type==='deposit'?'pdDate':'puDate').scrollIntoView({block:'center'}); }
+function submitPoints(p){
+  const get=function(n){ return document.getElementById(p+n).value.trim(); };
+  const fail=function(m){ document.getElementById(p+'Error').textContent=m; };
+  const type=p==='pd'?'deposit':'use';
+  const old=state.pointTx.find(function(x){ return x.id===editPointId && x.type===type; });
+  const rec={ id:old?old.id:uid('pts'), type:type, date:get('Date'), customer:get('Customer'), points:Math.round(Number(get('Points'))*100)/100, createdAt:old?old.createdAt:nowISOTime() };
+  if(!rec.date||!rec.customer||!(rec.points>0)) return fail('Please fill in date, customer name and points.');
+  if(type==='deposit'){
+    const acc=getAccount(get('Account')), paid=Number(get('Paid'))||0;
+    rec.value=Number(get('Price')); rec.dueDate=get('Due');
+    if(!(rec.value>0)) return fail('Please enter the total price.');
+    if(paid<0 || (paid>0&&!acc)) return fail('Choose the account that received the payment.');
+    rec.accountId=acc&&paid?acc.id:null; rec.native=acc?paid:0;
+    rec.rateSnap=rec.accountId?(old&&old.accountId===acc.id?old.rateSnap:acc.rate):null;
+    if(pointDue(rec)<-0.01) return fail('Payments are more than the total price.');
+  } else {
+    const st=getAccount(get('Stock')), amt=Number(get('StockAmt'))||0;
+    if(st&&!(amt>0)) return fail('Enter the stock amount, or choose None.');
+    rec.payAccountId=st?st.id:null; rec.payNative=st?amt:0;
+    rec.payRateSnap=st?(old&&old.payAccountId===st.id?old.payRateSnap:st.rate):null;
+  }
+  const next=revaluePoints(state.pointTx.filter(function(x){ return x.id!==rec.id; }).concat(rec));
+  if(!next) return fail('Not enough points in the shared balance on that date.');
+  state.pointTx=next; editPointId=null; saveState(); rememberParty('customers',rec.customer);
+  toast('Saved','success'); renderPoints();
+}
+async function deletePoints(id){
+  const next=revaluePoints(state.pointTx.filter(function(x){ return x.id!==id; }));
+  if(!next){ toast('Cannot delete: these points have already been used','error'); return; }
+  if(!(await askConfirm('Delete this points entry and its collected payments?','Delete'))) return;
+  state.pointTx=next; state.settlements=state.settlements.filter(function(t){ return !(t.refType==='points'&&t.refId===id); });
+  editPointId=null; saveState(); renderPoints();
+}
+function exportPoints(){
+  downloadCSV([['Date','Customer','Type','Points','Value','Unpaid']].concat(state.pointTx.map(function(x){
+    return [x.date,x.customer,x.type,x.points,x.value.toFixed(2),Math.max(0,pointDue(x)).toFixed(2)]; })),'customer-points.csv');
+}
+
 function calcCore(asOfDate){
   const inRange = function(d){ return !asOfDate || d<=asOfDate; };
   // Accounts are never excluded by their own createdAt here - only the DATED TRANSACTIONS are
@@ -1196,7 +1341,8 @@ function calcCore(asOfDate){
   const saleCogs = sales.reduce(function(s,x){ return s+saleCogsNPR(x); },0);
   const otherIncome = otherIncomeTx + transferGain + purchaseExchangeGain;
   const otherExpenses = otherExpenseTx + transferFee + purchaseExchangeFee + saleCogs;
-  const netProfit = totalSales + otherIncome - purchaseCostForPL - otherExpenses;
+  const pts = pointsPool(asOfDate);
+  const netProfit = totalSales + pts.earned - pts.cogs + otherIncome - purchaseCostForPL - otherExpenses;
   // Opening balances use the rate that was frozen when each account was created/last had its
   // opening balance corrected - NEVER the account's current rate, for the same reason sale/purchase
   // costs are frozen. The gap this creates versus each account's current mark-to-market value is
@@ -1205,20 +1351,21 @@ function calcCore(asOfDate){
     + credits.filter(function(c){ return !c.accountId; }).reduce(function(s,c){ return s+(c.type==='given'?(Number(c.amount)||0):-(Number(c.amount)||0)); },0);
   const fxRevaluation = totalFXRevaluation(asOfDate);
   const AR = sales.reduce(function(s,x){ return s+Math.max(0,saleDue(x,asOfDate)); },0)
-    + credits.filter(function(c){ return c.type==='given'; }).reduce(function(s,c){ return s+Math.max(0,creditDue(c,asOfDate)); },0);
+    + credits.filter(function(c){ return c.type==='given'; }).reduce(function(s,c){ return s+Math.max(0,creditDue(c,asOfDate)); },0)
+    + state.pointTx.filter(function(x){ return inRange(x.date); }).reduce(function(s,x){ return s+Math.max(0,pointDue(x,asOfDate)); },0);
   const AP = purchases.reduce(function(s,x){ return s+Math.max(0,purchaseDue(x,asOfDate)); },0)
     + credits.filter(function(c){ return c.type==='taken'; }).reduce(function(s,c){ return s+Math.max(0,creditDue(c,asOfDate)); },0);
   const totalEquity = openingBalances + capitalIn - drawings + netProfit + fxRevaluation;
   const totalAccountsNPR = accountsAsOf.reduce(function(s,a){ return s+accountBalanceNPR(a.id,asOfDate); },0);
   const totalAssets = totalAccountsNPR + AR;
-  const totalLiabPlusEquity = AP + totalEquity;
+  const totalLiabPlusEquity = AP + pts.value + totalEquity;
   return {
     totalSales:totalSales, totalPurchases:totalPurchases, purchaseCostForPL:purchaseCostForPL, purchaseAssetExchangeTotal:purchaseAssetExchangeTotal,
     capitalIn:capitalIn, drawings:drawings, saleCogs:saleCogs,
     otherIncome:otherIncome, otherExpenses:otherExpenses, otherIncomeTx:otherIncomeTx, otherExpenseTx:otherExpenseTx,
     transferFee:transferFee, transferGain:transferGain, purchaseExchangeFee:purchaseExchangeFee, purchaseExchangeGain:purchaseExchangeGain, netProfit:netProfit,
     openingBalances:openingBalances, fxRevaluation:fxRevaluation, AR:AR, AP:AP, totalEquity:totalEquity, totalAccountsNPR:totalAccountsNPR,
-    totalAssets:totalAssets, totalLiabPlusEquity:totalLiabPlusEquity,
+    totalAssets:totalAssets, totalLiabPlusEquity:totalLiabPlusEquity, pointsLiability:pts.value,
     balanced: Math.abs(totalAssets-totalLiabPlusEquity) < 0.02,
   };
 }
@@ -1242,6 +1389,9 @@ function moneyFlowEvents(fromDate, toDate){
       events.push({date:p.date, direction:'out', accountId:p.accountId, amountNPR:(Number(p.paidNative)||0)*(acc?acc.rate:1), label:'Purchase — '+p.supplier});
     }
   });
+  state.pointTx.forEach(function(x){
+    if(x.accountId && inRange(x.date)) events.push({date:x.date, direction:'in', accountId:x.accountId, amountNPR:x.native*x.rateSnap, label:'Points deposit — '+x.customer});
+  });
   state.cashTx.forEach(function(t){
     if(inRange(t.date)){
       events.push({date:t.date, direction:t.kind, accountId:t.accountId, amountNPR:cashTxNPR(t), label:t.category+(t.note?' — '+t.note:'')});
@@ -1257,6 +1407,7 @@ function moneyFlowEvents(fromDate, toDate){
       const acc=getAccount(st.accountId);
       const amountNPR=(Number(st.amountNative)||0)*(acc?acc.rate:1);
       let dir='in', label='Due settled';
+      if(st.refType==='points'){ dir='in'; label='Points payment collected'; }
       if(st.refType==='sale'){ dir='in'; label='Receivable collected'; }
       if(st.refType==='purchase'){ dir='out'; label='Payable paid'; }
       if(st.refType==='credit'){
@@ -1309,6 +1460,10 @@ function calcProfitLoss(fromDate, toDate){
   if(purchaseExchangeGain>0.004) incomeByCategory['Currency/Asset Exchange Gain'] = (incomeByCategory['Currency/Asset Exchange Gain']||0)+purchaseExchangeGain;
   const saleCogs = sales.reduce(function(s,x){ return s+saleCogsNPR(x); },0);
   if(saleCogs>0.004) expenseByCategory['Cost of Goods Sold (Sale Fulfillment)'] = (expenseByCategory['Cost of Goods Sold (Sale Fulfillment)']||0)+saleCogs;
+  const pointsEarned = state.pointTx.filter(function(x){ return x.type==='use' && inRange(x.date); }).reduce(function(a,x){ return a+x.value; },0);
+  if(pointsEarned>0.004) incomeByCategory['Customer Points Used'] = (incomeByCategory['Customer Points Used']||0)+pointsEarned;
+  const pointCost = state.pointTx.filter(function(x){ return inRange(x.date); }).reduce(function(a,x){ return a+pointCogs(x); },0);
+  if(pointCost>0.004) expenseByCategory['Points Fulfillment Cost'] = pointCost;
   const totalOtherIncome = Object.keys(incomeByCategory).reduce(function(s,k){ return s+incomeByCategory[k]; },0);
   const totalOtherExpense = Object.keys(expenseByCategory).reduce(function(s,k){ return s+expenseByCategory[k]; },0);
   const totalRevenue = salesRevenue + totalOtherIncome;
@@ -1324,7 +1479,7 @@ function calcBalanceSheet(asOfDate){
     accounts: state.accounts
       .map(function(a){ return { id:a.id, name:a.name, currency:a.currency, balanceNative:accountBalanceNative(a.id,asOfDate), balanceNPR:accountBalanceNPR(a.id,asOfDate), archived:a.archived }; }),
     AR: c.AR, AP: c.AP, openingBalances: c.openingBalances, capitalIn: c.capitalIn, drawings: c.drawings, netProfit: c.netProfit, fxRevaluation: c.fxRevaluation,
-    totalEquity: c.totalEquity, totalAssets: c.totalAssets, totalLiabPlusEquity: c.totalLiabPlusEquity, balanced: c.balanced,
+    totalEquity: c.totalEquity, totalAssets: c.totalAssets, totalLiabPlusEquity: c.totalLiabPlusEquity, balanced: c.balanced, pointsLiability: c.pointsLiability,
   };
 }
 function calcTrialBalance(asOfDate){
@@ -1341,6 +1496,7 @@ function calcTrialBalance(asOfDate){
   if(c.purchaseCostForPL>0.004) dr.push({label:'Purchases', amount:c.purchaseCostForPL});
   Object.keys(pl.expenseByCategory).forEach(function(k){ if(pl.expenseByCategory[k]>0.004) dr.push({label:k, amount:pl.expenseByCategory[k]}); });
   if(c.AP>0.004) cr.push({label:'Accounts Payable', amount:c.AP});
+  if(c.pointsLiability>0.004) cr.push({label:'Customer Points (unused)', amount:c.pointsLiability});
   if(c.openingBalances>0.004) cr.push({label:'Opening Balances & Adjustments', amount:c.openingBalances});
   else if(c.openingBalances<-0.004) dr.push({label:'Opening Balances & Adjustments', amount:-c.openingBalances});
   if(c.capitalIn>0.004) cr.push({label:'Capital Contributed', amount:c.capitalIn});
@@ -1646,6 +1802,11 @@ function drawPDFTable(doc, y, headers, rows, colWidths, title, period){
 function pdfSafeFilename(s){ return String(s).replace(/[^a-z0-9]+/gi,'-').toLowerCase().replace(/^-+|-+$/g,''); }
 
 function getReportPDFData(reportType){
+  if(reportType==='points'){
+    const v=function(id){ const el=document.getElementById(id); return el?el.value:''; };
+    return { title:'Customer Points', period:(v('ptFrom')||'Start')+' to '+(v('ptTo')||'Today'), sections:[{ headers:['Date','Customer','Type','Points','Value','Unpaid'],
+      rows:filteredPoints().map(function(x){ return [fmtDate(x.date),x.customer,x.type==='deposit'?'Deposit':'Used',fmtNum(x.points),fmtNPR(x.value),fmtNPR(Math.max(0,pointDue(x)))]; }), colWidths:[75,150,55,65,85,85] }] };
+  }
   const today = todayISO();
   if(reportType==='dashboard'){
     const c = calcCore(); const mf = moneyFlowTotals(null,null);
@@ -1740,6 +1901,7 @@ function getReportPDFData(reportType){
     items.push({label:'TOTAL ASSETS', value:fmtNPR(bs.totalAssets)});
     const items2 = [];
     items2.push({label:'Accounts Payable', value:fmtNPR(bs.AP)});
+    items2.push({label:'Customer Points (unused)', value:fmtNPR(bs.pointsLiability)});
     items2.push({label:'Opening Balances & Adjustments', value:fmtNPR(bs.openingBalances)});
     items2.push({label:'Capital Contributed', value:fmtNPR(bs.capitalIn)});
     items2.push({label:'Less: Drawings', value:'-'+fmtNPR(bs.drawings)});
@@ -1820,7 +1982,8 @@ function updateAccount(id,d){
   saveState();
 }
 function accountHasHistory(id){
-  return state.sales.some(function(s){ return s.accountId===id; }) ||
+  return state.pointTx.some(function(x){ return x.accountId===id||x.payAccountId===id; }) ||
+    state.sales.some(function(s){ return s.accountId===id; }) ||
     state.purchases.some(function(p){ return p.accountId===id; }) ||
     state.credits.some(function(c){ return c.accountId===id; }) ||
     state.cashTx.some(function(t){ return t.accountId===id; }) ||
@@ -2010,6 +2173,7 @@ const NAV = [
     {id:'accounts', label:'Accounts', icon:'wallet'},
     {id:'newentry', label:'New Sale / Purchase', icon:'plus'},
     {id:'cashtx', label:'Cash Transaction', icon:'swap'},
+    {id:'points', label:'Customer Points', icon:'bag'},
   ]},
   {group:'Reports', items:[
     {id:'sales-report', label:'Sales Report', icon:'trendUp'},
@@ -2027,6 +2191,7 @@ const PAGE_META = {
   'dashboard':['Dashboard','Overview of your business'],
   'accounts':['Accounts','Cash, bank and wallet balances'],
   'newentry':['New Entry','Record a sale, purchase or credit'],
+  'points':['Customer Points','One shared points balance for all customers'],
   'cashtx':['Cash Transaction','Money in, out and between your accounts'],
   'sales-report':['Sales Report','All recorded sales'],
   'purchase-report':['Purchase Report','All recorded purchases'],
@@ -2067,8 +2232,8 @@ function navigateTo(pageId){
   document.getElementById('topbarSub').textContent = PAGE_META[pageId][1];
   renderNav();
   closeSidebarMobile();
-  const renderMap = { 'dashboard':renderDashboard,'accounts':renderAccounts,'newentry':renderNewEntry,
-    'cashtx':renderCashTx,'sales-report':renderSalesReport,'purchase-report':renderPurchaseReport,
+  const renderMap = { 'dashboard':function(){ renderDashboard(); const p=pointsPool(); document.getElementById('page-dashboard').insertAdjacentHTML('afterbegin','<div class="card"><a href="#points">Shared points balance: <strong class="mono">'+fmtNum(p.points)+'</strong></a></div>'); },'accounts':renderAccounts,'newentry':renderNewEntry,
+    'cashtx':renderCashTx,'points':renderPoints,'sales-report':renderSalesReport,'purchase-report':renderPurchaseReport,
     'moneyflow-report':renderMoneyFlowReport,'due-report':renderDueReport,'account-reports':renderAccountReports,
     'profitability':renderProfitability,'settings':renderSettings };
   const fn = renderMap[pageId];
@@ -3423,6 +3588,7 @@ function exportMoneyFlowCSV(){
 function renderDueReport(){
   const el=document.getElementById('page-due-report');
   const receivables=[], payables=[];
+  state.pointTx.forEach(function(x){ const d=pointDue(x); if(d>0.004) receivables.push({refType:'points',refId:x.id,party:x.customer,date:x.date,dueDate:x.dueDate||'',total:x.value,remaining:d}); });
   state.sales.forEach(function(s){ const d=saleDue(s); if(d>0.004) receivables.push({refType:'sale',refId:s.id,party:s.customer,date:s.date,dueDate:s.dueDate,total:s.amount,remaining:d}); });
   state.credits.filter(function(c){ return c.type==='given'; }).forEach(function(c){ const d=creditDue(c); if(d>0.004) receivables.push({refType:'credit',refId:c.id,party:c.party,date:c.date,dueDate:c.dueDate,total:c.amount,remaining:d}); });
   state.purchases.forEach(function(p){ const d=purchaseDue(p); if(d>0.004) payables.push({refType:'purchase',refId:p.id,party:p.supplier,date:p.date,dueDate:p.dueDate,total:p.amount,remaining:d}); });
@@ -3456,6 +3622,7 @@ function dueTableHtml(list, tone){
 }
 function exportDueCSV(){
   const rows=[['Kind','Source','Party','Date','Due Date','Total ('+baseCurrency()+')','Remaining ('+baseCurrency()+')']];
+  state.pointTx.forEach(function(x){ const d=pointDue(x); if(d>0.004) rows.push(['Receivable','Points',x.customer,x.date,x.dueDate||'',x.value,d.toFixed(2)]); });
   state.sales.forEach(function(s){ const d=saleDue(s); if(d>0.004) rows.push(['Receivable','Sale',s.customer,s.date,s.dueDate||'',s.amount,d.toFixed(2)]); });
   state.credits.filter(function(c){ return c.type==='given'; }).forEach(function(c){ const d=creditDue(c); if(d>0.004) rows.push(['Receivable','Credit',c.party,c.date,c.dueDate||'',c.amount,d.toFixed(2)]); });
   state.purchases.forEach(function(p){ const d=purchaseDue(p); if(d>0.004) rows.push(['Payable','Purchase',p.supplier,p.date,p.dueDate||'',p.amount,d.toFixed(2)]); });
@@ -3464,6 +3631,7 @@ function exportDueCSV(){
 }
 function openSettleModal(refType, refId){
   let party='', remaining=0;
+  if(refType==='points'){ const x=state.pointTx.find(function(t){ return t.id===refId; }); party=x.customer; remaining=pointDue(x); }
   if(refType==='sale'){ const s=state.sales.find(function(x){ return x.id===refId; }); party=s.customer; remaining=saleDue(s); }
   if(refType==='purchase'){ const p=state.purchases.find(function(x){ return x.id===refId; }); party=p.supplier; remaining=purchaseDue(p); }
   if(refType==='credit'){ const c=state.credits.find(function(x){ return x.id===refId; }); party=c.party; remaining=creditDue(c); }
@@ -3658,7 +3826,8 @@ function balanceSheetHtml(range){
         '<div class="ledger-total"><span>Total Assets</span><span class="amt">'+fmtNPR(bs.totalAssets)+'</span></div></div>'+
       '<div class="card"><div class="ledger-section-title">Liabilities</div>'+
         '<div class="ledger-row"><span class="name">Accounts Payable</span><span class="amt">'+fmtNPR(bs.AP)+'</span></div>'+
-        '<div class="ledger-total"><span>Total Liabilities</span><span class="amt">'+fmtNPR(bs.AP)+'</span></div>'+
+        '<div class="ledger-row"><span class="name">Customer Points (unused)</span><span class="amt">'+fmtNPR(bs.pointsLiability)+'</span></div>'+
+        '<div class="ledger-total"><span>Total Liabilities</span><span class="amt">'+fmtNPR(bs.AP+bs.pointsLiability)+'</span></div>'+
         '<div class="ledger-section-title">Equity</div>'+
         '<div class="ledger-row"><span class="name">Opening Balances &amp; Adjustments</span><span class="amt">'+fmtNPR(bs.openingBalances)+'</span></div>'+
         '<div class="ledger-row"><span class="name">Capital Contributed</span><span class="amt">'+fmtNPR(bs.capitalIn)+'</span></div>'+
@@ -3676,6 +3845,7 @@ function exportBalanceSheetCSV(){
   rows.push(['Assets','Accounts Receivable',bs.AR.toFixed(2)]);
   rows.push(['Assets','TOTAL ASSETS',bs.totalAssets.toFixed(2)]);
   rows.push(['Liabilities','Accounts Payable',bs.AP.toFixed(2)]);
+  rows.push(['Liabilities','Customer Points (unused)',bs.pointsLiability.toFixed(2)]);
   rows.push(['Equity','Opening Balances & Adjustments',bs.openingBalances.toFixed(2)]);
   rows.push(['Equity','Capital Contributed',bs.capitalIn.toFixed(2)]);
   rows.push(['Equity','Drawings',(-bs.drawings).toFixed(2)]);
