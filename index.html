@@ -648,6 +648,7 @@ input.masked{-webkit-text-security:disc;}
       <section class="page" id="page-newentry"></section>
       <section class="page" id="page-cashtx"></section>
       <section class="page" id="page-points"></section>
+      <section class="page" id="page-ai"></section>
       <section class="page" id="page-sales-report"></section>
       <section class="page" id="page-purchase-report"></section>
       <section class="page" id="page-moneyflow-report"></section>
@@ -3255,6 +3256,112 @@ function exportPoints(){
     return [x.date,x.customer,x.type,x.points,x.value.toFixed(2),Math.max(0,pointDue(x)).toFixed(2)]; })),'customer-points.csv');
 }
 
+/* ===== AI entry: the AI only fills a form; nothing is saved until the person presses Save ===== */
+const AI_KEY='khata_ai_v1';
+function aiConfig(){ try{ return JSON.parse(localStorage.getItem(AI_KEY))||{}; }catch(e){ return {}; } }
+function saveAIConfig(){
+  try{ localStorage.setItem(AI_KEY, JSON.stringify({url:document.getElementById('aiUrl').value.trim(), passcode:document.getElementById('aiPass').value})); toast('AI settings saved','success'); }
+  catch(e){ toast('Could not save AI settings','error'); }
+}
+function renderAI(){
+  const c=aiConfig();
+  document.getElementById('page-ai').innerHTML=
+    '<div class="card"><div class="field full"><label>Say what happened</label><input type="text" id="aiText" placeholder="e.g. Ram bought 500 points for 450, paid cash"></div>'+
+    '<div class="field"><label>Voice language</label><select id="aiLang"><option value="ne-NP">Nepali</option><option value="en-US">English</option></select></div>'+
+    '<div class="error-text" id="aiError"></div><div class="form-actions"><button class="btn" onclick="listenAI()">🎤 Speak</button><button class="btn btn-primary" id="aiGo" onclick="runAI()">Fill the form</button></div></div>'+
+    '<div class="card"><div class="section-head"><h2>AI Connection</h2></div><div class="form-grid"><div class="field full"><label>Apps Script web app URL</label><input type="url" id="aiUrl" value="'+escapeAttr(c.url||'')+'"></div>'+
+    '<div class="field"><label>Passcode</label><input type="password" id="aiPass" value="'+escapeAttr(c.passcode||'')+'"></div></div><div class="form-actions"><button class="btn" onclick="saveAIConfig()">Save connection</button></div></div>';
+}
+function listenAI(){
+  const R=window.SpeechRecognition||window.webkitSpeechRecognition, err=document.getElementById('aiError');
+  if(!R){ err.textContent='Voice input is not supported in this browser. Please type instead.'; return; }
+  const r=new R(); r.lang=document.getElementById('aiLang').value;
+  r.onresult=function(e){ document.getElementById('aiText').value=e.results[0][0].transcript; err.textContent='Check the text, then press Fill the form.'; };
+  r.onerror=function(e){ err.textContent='Could not hear you ('+e.error+').'; };
+  err.textContent='Listening…'; r.start();
+}
+async function runAI(){
+  const c=aiConfig(), text=document.getElementById('aiText').value.trim(), err=document.getElementById('aiError'), btn=document.getElementById('aiGo');
+  if(!c.url){ err.textContent='Add the web app URL and passcode below first.'; return; }
+  if(!text){ err.textContent='Type or speak a transaction first.'; return; }
+  btn.disabled=true; err.textContent='Reading…';
+  try{
+    const res=await fetch(c.url,{method:'POST', body:JSON.stringify({passcode:c.passcode, text:text, today:todayISO(), accounts:activeAccounts().map(function(a){ return a.name; })})});
+    const out=await res.json(); if(out.error) throw new Error(out.error);
+    fillFromAI(out.result, text);
+  }catch(e){ err.textContent='AI failed: '+e.message; }
+  btn.disabled=false;
+}
+function adFromBS(v){
+  try{ const p=v.split('-').map(Number), d=new NepaliDate(p[0],p[1]-1,p[2]).toJsDate();
+    return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }catch(e){ return ''; }
+}
+function editDistance(a,b){
+  let row=Array.from({length:b.length+1},function(_,i){ return i; });
+  for(let i=1;i<=a.length;i++){ const next=[i]; for(let j=1;j<=b.length;j++) next[j]=Math.min(row[j]+1,next[j-1]+1,row[j-1]+(a[i-1]===b[j-1]?0:1)); row=next; }
+  return row[b.length];
+}
+/* use the saved spelling only when exactly one saved name matches */
+function matchName(name){
+  if(!name) return {name:name, note:''};
+  const all=[...new Set([].concat(state.customParties.customers, state.customParties.suppliers, state.credits.map(function(c){ return c.party; })))];
+  const q=name.trim().toLowerCase();
+  const exact=all.find(function(n){ return n.toLowerCase()===q; }); if(exact) return {name:exact, note:''};
+  const near=all.filter(function(n){ const m=n.toLowerCase(); return m.split(' ')[0]===q || (q.length>3 && editDistance(m,q)<=1); });
+  if(near.length===1) return {name:near[0], note:' Name matched to '+near[0]+'.'};
+  return {name:name, note:near.length?' Several names are similar: '+near.join(', ')+'.':' This is a new name.'};
+}
+function findDues(name){
+  const q=String(name||'').toLowerCase(), out=[];
+  const add=function(type,x,party,due){ if(party.toLowerCase()===q && due>0.004) out.push({type:type,id:x.id,date:x.date,due:due}); };
+  state.sales.forEach(function(x){ add('sale',x,x.customer,saleDue(x)); });
+  state.pointTx.forEach(function(x){ add('points',x,x.customer,pointDue(x)); });
+  state.credits.forEach(function(x){ if(x.type==='given') add('credit',x,x.party,creditDue(x)); });
+  return out.sort(function(a,b){ return a.date.localeCompare(b.date); });
+}
+function fillFromAI(r, text){
+  const match=matchName(r.name); r=Object.assign({},r,{name:match.name});
+  const date=(r.bs_date&&adFromBS(r.bs_date))||r.date||todayISO(), due=(r.bs_due_date&&adFromBS(r.bs_due_date))||r.due_date;
+  const idOf=function(n){ const a=activeAccounts().find(function(x){ return x.name===n; }); return a?a.id:''; };
+  let extra='';
+  const set=function(id,v){ const el=document.getElementById(id); if(el && v!=null && v!=='') el.value=v; };
+  const accId=idOf(r.account);
+  const go=function(page){ currentPage=page; history.replaceState(null,'','#'+page); navigateTo(page); };
+  const t=r.type;
+  if(t==='sale'||t==='purchase'||t==='credit_given'||t==='credit_taken'){
+    const tab=t.indexOf('credit')===0?'credit':t;
+    activeTabs.newentry=tab; if(tab==='credit') selectedCreditType=t==='credit_given'?'given':'taken';
+    go('newentry');
+    set({sale:'sDate',purchase:'pDate',credit:'cDate'}[tab],date); set({sale:'sDueDate',purchase:'pDueDate',credit:'cDueDate'}[tab],due);
+    if(tab==='sale' && idOf(r.stock_account)){ set('sPayAccount',idOf(r.stock_account)); updateSalePayPreview(); set('sPayAmount',r.stock_amount); updateSalePayPreview(); }
+    if(tab==='sale'){ set('sCustomer',r.name); set('sDescription',r.description); set('sAmount',r.amount); if(r.paid>0&&accId){ set('sAccount',accId); updateSalePreview(); set('sReceived',r.paid); updateSalePreview(); } }
+    if(tab==='purchase'){ set('pSupplier',r.name); set('pDescription',r.description); set('pAmount',r.amount); if(r.paid>0&&accId){ set('pAccount',accId); updatePurchasePreview(); set('pPaid',r.paid); updatePurchasePreview(); } }
+    if(tab==='credit'){ set('cParty',r.name); set('cAmount',r.amount); set('cNotes',r.description); set('cAccount',accId); updateCreditPreview(); }
+  } else if(t==='cash_in'||t==='cash_out'){
+    const k=t==='cash_in'?'ci':'co';
+    activeTabs.cashtx=t==='cash_in'?'in':'out'; go('cashtx');
+    set(k+'Date',date); set(k+'Account',accId); set(k+'Amount',r.amount); set(k+'Note',r.description||r.name);
+    set(k+'Category','__other__'); onCategoryChange(k+'Category');
+  } else if(t==='points_deposit'||t==='points_use'){
+    editPointId=null; go('points');
+    const p=t==='points_deposit'?'pd':'pu';
+    set(p+'Date',date); set(p+'Customer',r.name); set(p+'Points',r.points);
+    if(p==='pd') set('pdDue',due); else { set('puStock',idOf(r.stock_account)); set('puStockAmt',r.stock_amount); }
+    if(p==='pd'){ fillPointPrice(); set('pdPrice',r.amount); if(r.paid>0){ set('pdPaid',r.paid); set('pdAccount',accId); } else set('pdPaid',0); }
+    document.getElementById(p+'Date').scrollIntoView({block:'center'});
+  } else if(t==='transfer'){
+    activeTabs.cashtx='transfer'; go('cashtx');
+    set('tDate',date); set('tFrom',accId); set('tTo',idOf(r.to_account)); set('tFromAmount',r.amount); set('tNote',r.description); onTransferChange();
+  } else if(t==='collect_due'){
+    const dues=findDues(r.name);
+    if(!dues.length){ document.getElementById('aiError').textContent='No unpaid amount found for '+(r.name||'that name')+'.'; return; }
+    openSettleModal(dues[0].type,dues[0].id);
+    set('stDate',date); set('stAccount',accId); set('stAmount',r.amount||r.paid); onSettleAmountInput();
+    if(dues.length>1) extra=' '+r.name+' has '+dues.length+' unpaid entries; this is the oldest ('+fmtNPR(dues[0].due)+').';
+  } else { document.getElementById('aiError').textContent='I could not tell what kind of transaction this is. Try saying it more fully.'; return; }
+  toast('Check every field, then press Save.'+match.note+extra+' Heard: '+text);
+}
+
 function calcCore(asOfDate){
   const inRange = function(d){ return !asOfDate || d<=asOfDate; };
   // Accounts are never excluded by their own createdAt here - only the DATED TRANSACTIONS are
@@ -4118,6 +4225,7 @@ const NAV = [
     {id:'newentry', label:'New Sale / Purchase', icon:'plus'},
     {id:'cashtx', label:'Cash Transaction', icon:'swap'},
     {id:'points', label:'Customer Points', icon:'bag'},
+    {id:'ai', label:'AI Entry', icon:'plus'},
   ]},
   {group:'Reports', items:[
     {id:'sales-report', label:'Sales Report', icon:'trendUp'},
@@ -4135,6 +4243,7 @@ const PAGE_META = {
   'dashboard':['Dashboard','Overview of your business'],
   'accounts':['Accounts','Cash, bank and wallet balances'],
   'newentry':['New Entry','Record a sale, purchase or credit'],
+  'ai':['AI Entry','Type or speak, check, then save'],
   'points':['Customer Points','One shared points balance for all customers'],
   'cashtx':['Cash Transaction','Money in, out and between your accounts'],
   'sales-report':['Sales Report','All recorded sales'],
@@ -4177,7 +4286,7 @@ function navigateTo(pageId){
   renderNav();
   closeSidebarMobile();
   const renderMap = { 'dashboard':function(){ renderDashboard(); const p=pointsPool(); document.getElementById('page-dashboard').insertAdjacentHTML('afterbegin','<div class="card"><a href="#points">Shared points balance: <strong class="mono">'+fmtNum(p.points)+'</strong></a></div>'); },'accounts':renderAccounts,'newentry':renderNewEntry,
-    'cashtx':renderCashTx,'points':renderPoints,'sales-report':renderSalesReport,'purchase-report':renderPurchaseReport,
+    'cashtx':renderCashTx,'points':renderPoints,'ai':renderAI,'sales-report':renderSalesReport,'purchase-report':renderPurchaseReport,
     'moneyflow-report':renderMoneyFlowReport,'due-report':renderDueReport,'account-reports':renderAccountReports,
     'profitability':renderProfitability,'settings':renderSettings };
   const fn = renderMap[pageId];
