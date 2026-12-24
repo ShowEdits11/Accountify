@@ -673,6 +673,1958 @@ input.masked{-webkit-text-security:disc;}
   </div>
 </div>
 
+<script>/* nepali-date-converter 3.4.2 */
+(function (global, factory) {
+    typeof exports === 'object' && typeof module !== 'undefined' ? module.exports = factory() :
+    typeof define === 'function' && define.amd ? define(factory) :
+    (global = typeof globalThis !== 'undefined' ? globalThis : global || self, global.NepaliDate = factory());
+})(this, (function () { 'use strict';
+
+    /******************************************************************************
+    Copyright (c) Microsoft Corporation.
+
+    Permission to use, copy, modify, and/or distribute this software for any
+    purpose with or without fee is hereby granted.
+
+    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+    AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+    LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+    OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+    PERFORMANCE OF THIS SOFTWARE.
+    ***************************************************************************** */
+
+    var __assign = function() {
+        __assign = Object.assign || function __assign(t) {
+            for (var s, i = 1, n = arguments.length; i < n; i++) {
+                s = arguments[i];
+                for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p)) t[p] = s[p];
+            }
+            return t;
+        };
+        return __assign.apply(this, arguments);
+    };
+
+    var dateConfigMap = {
+        '2000': {
+            Baisakh: 30,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 30,
+            Falgun: 29,
+            Chaitra: 31,
+        },
+        '2001': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2002': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2003': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 31,
+        },
+        '2004': {
+            Baisakh: 30,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 30,
+            Falgun: 29,
+            Chaitra: 31,
+        },
+        '2005': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2006': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2007': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 31,
+        },
+        '2008': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 29,
+            Mangsir: 30,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 29,
+            Chaitra: 31,
+        },
+        '2009': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2010': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2011': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 31,
+        },
+        '2012': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 29,
+            Mangsir: 30,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2013': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2014': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2015': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 31,
+        },
+        '2016': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 29,
+            Mangsir: 30,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2017': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2018': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2019': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 30,
+            Falgun: 29,
+            Chaitra: 31,
+        },
+        '2020': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2021': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2022': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2023': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 30,
+            Falgun: 29,
+            Chaitra: 31,
+        },
+        '2024': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2025': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2026': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 31,
+        },
+        '2027': {
+            Baisakh: 30,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 30,
+            Falgun: 29,
+            Chaitra: 31,
+        },
+        '2028': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2029': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 32,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2030': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 31,
+        },
+        '2031': {
+            Baisakh: 30,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 30,
+            Falgun: 29,
+            Chaitra: 31,
+        },
+        '2032': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2033': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2034': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 31,
+        },
+        '2035': {
+            Baisakh: 30,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 29,
+            Mangsir: 30,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 29,
+            Chaitra: 31,
+        },
+        '2036': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2037': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2038': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 31,
+        },
+        '2039': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 29,
+            Mangsir: 30,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2040': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2041': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2042': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 31,
+        },
+        '2043': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 29,
+            Mangsir: 30,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2044': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2045': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2046': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 31,
+        },
+        '2047': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2048': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2049': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2050': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 30,
+            Falgun: 29,
+            Chaitra: 31,
+        },
+        '2051': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2052': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2053': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2054': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 30,
+            Falgun: 29,
+            Chaitra: 31,
+        },
+        '2055': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2056': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 32,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2057': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 31,
+        },
+        '2058': {
+            Baisakh: 30,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 30,
+            Falgun: 29,
+            Chaitra: 31,
+        },
+        '2059': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2060': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2061': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 31,
+        },
+        '2062': {
+            Baisakh: 30,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 29,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 30,
+            Falgun: 29,
+            Chaitra: 31,
+        },
+        '2063': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2064': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2065': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 31,
+        },
+        '2066': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 29,
+            Mangsir: 30,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 29,
+            Chaitra: 31,
+        },
+        '2067': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2068': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2069': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 31,
+        },
+        '2070': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 29,
+            Mangsir: 30,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2071': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2072': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2073': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 31,
+        },
+        '2074': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2075': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2076': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2077': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 30,
+            Falgun: 29,
+            Chaitra: 31,
+        },
+        '2078': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2079': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2080': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2081': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 30,
+            Falgun: 29,
+            Chaitra: 31,
+        },
+        '2082': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2083': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 29,
+            Poush: 30,
+            Magh: 29,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2084': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 30,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2085': {
+            Baisakh: 31,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 30,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 30,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2086': {
+            Baisakh: 30,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 30,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2087': {
+            Baisakh: 31,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 31,
+            Bhadra: 31,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 30,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2088': {
+            Baisakh: 30,
+            Jestha: 31,
+            Asar: 32,
+            Shrawan: 32,
+            Bhadra: 30,
+            Aswin: 31,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 30,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2089': {
+            Baisakh: 30,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 30,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+        '2090': {
+            Baisakh: 30,
+            Jestha: 32,
+            Asar: 31,
+            Shrawan: 32,
+            Bhadra: 31,
+            Aswin: 30,
+            Kartik: 30,
+            Mangsir: 30,
+            Poush: 29,
+            Magh: 30,
+            Falgun: 30,
+            Chaitra: 30,
+        },
+    };
+
+    var Language;
+    (function (Language) {
+        Language["np"] = "np";
+        Language["en"] = "en";
+    })(Language || (Language = {}));
+    /**
+     * The constant storing nepali date month days mappings for each year starting from 2000 BS
+     */
+    var yearMonthDaysMapping = Object.values(dateConfigMap).map(function (year) {
+        return Object.values(year);
+    });
+    /**
+     * Memoizing the days passed for each month in year for faster calculation
+     */
+    var monthDaysMappings = yearMonthDaysMapping.map(function (yearMappings) {
+        var daySum = 0;
+        return yearMappings.map(function (monthDays) {
+            var monthPassedDays = [monthDays, daySum];
+            daySum += monthDays;
+            return monthPassedDays;
+        });
+    }, []);
+    /**
+     * Ignore
+     */
+    var daysPassed = 0;
+    /**
+     * Memoizing the days passed after each year from the epoch time and the sum of days in a year
+     */
+    var yearDaysMapping = yearMonthDaysMapping.map(function (yearMappings) {
+        var daysInYear = yearMappings.reduce(function (acc, x) { return acc + x; }, 0);
+        var yearDaysPassed = [daysInYear, daysPassed];
+        daysPassed += daysInYear;
+        return yearDaysPassed;
+    });
+    /**
+     * Max possible Day
+     */
+    var MAX_DAY = 33238;
+    if (daysPassed !== MAX_DAY) {
+        throw new Error('Invalid constant initialization for Nepali Date.');
+    }
+    /**
+     * Min possible Day
+     */
+    var MIN_DAY = 1;
+    /**
+     * @ignore
+     */
+    function getYearIndex(year) {
+        return year - EPOCH_YEAR;
+    }
+    /**
+     * @ignore
+     */
+    function getYearFromIndex(yearIndex) {
+        return yearIndex + EPOCH_YEAR;
+    }
+    /**
+     * @ignore
+     */
+    var EPOCH_YEAR = 2000;
+    /**
+     * @ignore
+     */
+    var COMPLETED_DAYS = 1;
+    /**
+     * @ignore
+     */
+    var TOTAL_DAYS = 0;
+    /**
+     * @ignore
+     */
+    function mod(m, val) {
+        while (val < 0) {
+            val += m;
+        }
+        return val % m;
+    }
+    /**
+     * Format Object
+     */
+    var formatObj = {
+        en: {
+            day: {
+                short: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+                long: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+            },
+            month: {
+                short: ['Bai', 'Jes', 'Asa', 'Shr', 'Bhd', 'Asw', 'Kar', 'Man', 'Pou', 'Mag', 'Fal', 'Cha'],
+                long: [
+                    'Baisakh',
+                    'Jestha',
+                    'Asar',
+                    'Shrawan',
+                    'Bhadra',
+                    'Aswin',
+                    'Kartik',
+                    'Mangsir',
+                    'Poush',
+                    'Magh',
+                    'Falgun',
+                    'Chaitra',
+                ],
+            },
+            date: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
+        },
+        np: {
+            day: {
+                short: ['आइत', 'सोम', 'मंगल', 'बुध', 'बिहि', 'शुक्र', 'शनि'],
+                long: ['आइतबार', 'सोमबार', 'मंगलबार', 'बुधबार', 'बिहिबार', 'शुक्रबार', 'शनिबार'],
+            },
+            month: {
+                short: ['बै', 'जे', 'अ', 'श्रा', 'भा', 'आ', 'का', 'मं', 'पौ', 'मा', 'फा', 'चै'],
+                long: [
+                    'बैशाख',
+                    'जेठ',
+                    'असार',
+                    'श्रावण',
+                    'भाद्र',
+                    'आश्विन',
+                    'कार्तिक',
+                    'मंसिर',
+                    'पौष',
+                    'माघ',
+                    'फाल्गुण',
+                    'चैत्र',
+                ],
+            },
+            date: ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'],
+        },
+    };
+    /**
+     * Epoch in english date
+     */
+    var beginEnglish = {
+        year: 1943,
+        month: 3,
+        date: 13,
+        day: 3,
+    };
+    /**
+     * `findPassedDays` calculates the days passed from the epoch time.
+     *  If the days are beyond boundary MIN_DAY and MAX_DAY throws error.
+     * @param year Year between 2000-2009 of nepali date
+     * @param month Month Index which can be negative or positive and can be any number but should be within range of year 2000-2090
+     * @param date Date which can be negative or positive and can be any number but should be within range of year 2000-2090
+     * @returns Number of days passed since epoch time from the given date,month and year.
+     */
+    function findPassedDays(year, month, date) {
+        try {
+            var yearIndex = getYearIndex(year);
+            var pastYearDays = yearDaysMapping[yearIndex][COMPLETED_DAYS];
+            var extraMonth = mod(12, month);
+            var extraYear = Math.floor(month / 12);
+            var pastMonthDays = yearDaysMapping[yearIndex + extraYear][COMPLETED_DAYS] -
+                pastYearDays +
+                monthDaysMappings[yearIndex + extraYear][extraMonth][COMPLETED_DAYS];
+            var daysPassed_1 = pastYearDays + pastMonthDays + date;
+            if (daysPassed_1 < MIN_DAY || daysPassed_1 > MAX_DAY) {
+                throw new Error();
+            }
+            return daysPassed_1;
+        }
+        catch (_a) {
+            throw new Error("The date doesn't fall within 2000/01/01 - 2090/12/30");
+        }
+    }
+    /**
+     * `mapDaysToDate` finds the date where the the given day lies from the epoch date
+     * If the daysPassed is on the date 2000/01/01 then it will be 1. Similarly, every day adds on from then
+     * If the days are beyond boundary MIN_DAY and MAX_DAY throws error.
+     * @param daysPassed The number of days passed since nepali date epoch time
+     * @returns date values in object implementing IYearMonthDate interface
+     */
+    function mapDaysToDate(daysPassed) {
+        if (daysPassed < MIN_DAY || daysPassed > MAX_DAY) {
+            throw new Error("The epoch difference is not within the boundaries ".concat(MIN_DAY, " - ").concat(MAX_DAY));
+        }
+        var yearIndex = yearDaysMapping.findIndex(function (year) {
+            return daysPassed > year[COMPLETED_DAYS] && daysPassed <= year[COMPLETED_DAYS] + year[TOTAL_DAYS];
+        });
+        var monthRemainder = daysPassed - yearDaysMapping[yearIndex][COMPLETED_DAYS];
+        var monthIndex = monthDaysMappings[yearIndex].findIndex(function (month) {
+            return monthRemainder > month[COMPLETED_DAYS] &&
+                monthRemainder <= month[COMPLETED_DAYS] + month[TOTAL_DAYS];
+        });
+        var date = monthRemainder - monthDaysMappings[yearIndex][monthIndex][COMPLETED_DAYS];
+        return {
+            year: getYearFromIndex(yearIndex),
+            month: monthIndex,
+            date: date,
+        };
+    }
+    function findPassedDaysAD(year, month, date) {
+        var timeDiff = Date.UTC(year, month, date) - Date.UTC(beginEnglish.year, beginEnglish.month, beginEnglish.date);
+        var diffDays = Math.ceil(timeDiff / (1000 * 3600 * 24));
+        return diffDays;
+    }
+    function mapDaysToDateAD(daysPassed) {
+        var mappedDate = new Date(Date.UTC(1943, 3, 13 + daysPassed));
+        return {
+            year: mappedDate.getUTCFullYear(),
+            month: mappedDate.getUTCMonth(),
+            date: mappedDate.getUTCDate(),
+            day: mappedDate.getUTCDay(),
+        };
+    }
+    function convertToAD(bsDateObject) {
+        try {
+            var daysPassed_2 = findPassedDays(bsDateObject.year, bsDateObject.month, bsDateObject.date);
+            var BS = mapDaysToDate(daysPassed_2);
+            var AD = mapDaysToDateAD(daysPassed_2);
+            return {
+                AD: AD,
+                BS: __assign(__assign({}, BS), { day: AD.day }),
+            };
+        }
+        catch (_a) {
+            throw new Error("The date doesn't fall within 2000/01/01 - 2090/12/30");
+        }
+    }
+    function convertToBS(adDateObject) {
+        try {
+            var daysPassed_3 = findPassedDaysAD(adDateObject.getFullYear(), adDateObject.getMonth(), adDateObject.getDate());
+            var BS = mapDaysToDate(daysPassed_3);
+            var AD = mapDaysToDateAD(daysPassed_3);
+            return {
+                AD: AD,
+                BS: __assign(__assign({}, BS), { day: AD.day }),
+            };
+        }
+        catch (_a) {
+            throw new Error("The date doesn't fall within 2000/01/01 - 2090/12/30");
+        }
+    }
+    function mapLanguageNumber(dateNumber, language) {
+        return dateNumber
+            .split('')
+            .map(function (num) { return formatObj[language].date[parseInt(num, 10)]; })
+            .join('');
+    }
+    function format(bsDate, stringFormat, language) {
+        return stringFormat
+            .replace(/((\\[MDYd])|D{1,2}|M{1,4}|Y{2,4}|d{1,3})/g, function (match, _, matchedString) {
+            var _a;
+            switch (match) {
+                case 'D':
+                    return mapLanguageNumber(bsDate.date.toString(), language);
+                case 'DD':
+                    return mapLanguageNumber(bsDate.date.toString().padStart(2, '0'), language);
+                case 'M':
+                    return mapLanguageNumber((bsDate.month + 1).toString(), language);
+                case 'MM':
+                    return mapLanguageNumber((bsDate.month + 1).toString().padStart(2, '0'), language);
+                case 'MMM':
+                    return formatObj[language].month.short[bsDate.month];
+                case 'MMMM':
+                    return formatObj[language].month.long[bsDate.month];
+                case 'YY':
+                    return mapLanguageNumber(bsDate.year.toString().slice(-2), language);
+                case 'YYY':
+                    return mapLanguageNumber(bsDate.year.toString().slice(-3), language);
+                case 'YYYY':
+                    return mapLanguageNumber(bsDate.year.toString(), language);
+                case 'd':
+                    return mapLanguageNumber(((_a = bsDate.day) === null || _a === void 0 ? void 0 : _a.toString()) || '0', language);
+                case 'dd':
+                    return formatObj[language].day.short[bsDate.day || 0];
+                case 'ddd':
+                    return formatObj[language].day.long[bsDate.day || 0];
+                default:
+                    return matchedString.replace('/', '');
+            }
+        })
+            .replace(/\\/g, '');
+    }
+    function parse(dateString) {
+        var OFFICIAL_FORMAT = /(\d{4})\s*([/-]|\s+)\s*(\d{1,2})\s*([/-]|\s+)\s*(\d{1,2})/;
+        var GEORGIAN_FORMAT = /(\d{1,2})\s*([/-]|\s+)\s*(\d{1,2})\s*([/-]|\s+)\s*(\d{4})/;
+        var match;
+        match = dateString.match(OFFICIAL_FORMAT);
+        if (match !== null) {
+            return {
+                year: parseInt(match[1], 10),
+                month: parseInt(match[3], 10) - 1,
+                date: parseInt(match[5], 10),
+            };
+        }
+        match = dateString.match(GEORGIAN_FORMAT);
+        if (match !== null) {
+            return {
+                year: parseInt(match[5], 10),
+                month: parseInt(match[3], 10) - 1,
+                date: parseInt(match[1], 10),
+            };
+        }
+        throw new Error('Invalid date format');
+    }
+
+    var dateSymbol = Symbol('Date');
+    var daySymbol = Symbol('Day');
+    var yearSymbol = Symbol('Year');
+    var monthSymbol = Symbol('MonthIndex');
+    var jsDateSymbol = Symbol('JsDate');
+    var convertToBSMethod = Symbol('convertToBS()');
+    var convertToADMethod = Symbol('convertToAD()');
+    var setAdBs = Symbol('setADBS()');
+    var setDayYearMonth = Symbol('setDayYearMonth()');
+    var NepaliDate = /** @class */ (function () {
+        function NepaliDate() {
+            var constructorError = new Error('Invalid constructor arguments');
+            if (arguments.length === 0) {
+                this[convertToBSMethod](new Date());
+            }
+            else if (arguments.length === 1) {
+                var argument = arguments[0];
+                switch (typeof argument) {
+                    case 'number':
+                        this[convertToBSMethod](new Date(argument));
+                        break;
+                    case 'string':
+                        var _a = parse(argument), date = _a.date, year = _a.year, month = _a.month;
+                        this[setDayYearMonth](year, month, date);
+                        this[convertToADMethod]();
+                        break;
+                    case 'object':
+                        if (argument instanceof Date) {
+                            this[convertToBSMethod](argument);
+                        }
+                        else {
+                            throw constructorError;
+                        }
+                        break;
+                    default:
+                        throw constructorError;
+                }
+            }
+            else if (arguments.length <= 3) {
+                this[setDayYearMonth](arguments[0], arguments[1], arguments[2]);
+                this[convertToADMethod]();
+            }
+            else {
+                throw constructorError;
+            }
+        }
+        NepaliDate.prototype[setDayYearMonth] = function (year, month, date, day) {
+            if (month === void 0) { month = 0; }
+            if (date === void 0) { date = 1; }
+            if (day === void 0) { day = 0; }
+            this[yearSymbol] = year;
+            this[monthSymbol] = month;
+            this[dateSymbol] = date;
+            this[daySymbol] = day;
+        };
+        /**
+         * Returns Javascript Date converted from nepali date.
+         */
+        NepaliDate.prototype.toJsDate = function () {
+            return this[jsDateSymbol];
+        };
+        /**
+         * Get Nepali date for the month
+         */
+        NepaliDate.prototype.getDate = function () {
+            return this[dateSymbol];
+        };
+        /**
+         * Get Nepali date year.
+         */
+        NepaliDate.prototype.getYear = function () {
+            return this[yearSymbol];
+        };
+        /**
+         * Get Week day index for the date.
+         */
+        NepaliDate.prototype.getDay = function () {
+            return this[daySymbol];
+        };
+        /**
+         * Get Nepali month index.
+         *
+         * ```
+         * Baisakh => 0
+         * Jestha => 1
+         * Asar => 2
+         * Shrawan => 3
+         * Bhadra => 4
+         * Aswin => 5
+         * Kartik => 6
+         * Mangsir => 7
+         * Poush => 8
+         * Magh => 9
+         * Falgun => 10
+         * Chaitra => 11
+         * ```
+         */
+        NepaliDate.prototype.getMonth = function () {
+            return this[monthSymbol];
+        };
+        /**
+         * Returns an object with AD and BS object implementing IYearMonthDate
+         *
+         * Example:
+         *
+         * ```js
+         * {
+         *     BS: {
+         *         year: 2052,
+         *         month: 10,
+         *         date: 10,
+         *         day: 0
+         *     },
+         *     AD: {
+         *         year: 2019,
+         *         month: 10,
+         *         date: 10,
+         *         day: 0
+         *     },
+         *
+         * }
+         * ```
+         */
+        NepaliDate.prototype.getDateObject = function () {
+            return {
+                BS: this.getBS(),
+                AD: this.getAD(),
+            };
+        };
+        /**
+         * Returns Nepali date fields in an object implementing IYearMonthDate
+         *
+         * ```js
+         * {
+         *     year: 2052,
+         *     month: 10,
+         *     date: 10,
+         *     day: 0
+         * }
+         * ```
+         */
+        NepaliDate.prototype.getBS = function () {
+            return {
+                year: this[yearSymbol],
+                month: this[monthSymbol],
+                date: this[dateSymbol],
+                day: this[daySymbol],
+            };
+        };
+        /**
+         * Returns AD date fields in an object implementing IYearMonthDate
+         *
+         * ```js
+         * {
+         *     year: 2019,
+         *     month: 10,
+         *     date: 10,
+         *     day: 0
+         * }
+         * ```
+         */
+        NepaliDate.prototype.getAD = function () {
+            return {
+                year: this[jsDateSymbol].getFullYear(),
+                month: this[jsDateSymbol].getMonth(),
+                date: this[jsDateSymbol].getDate(),
+                day: this[jsDateSymbol].getDay(),
+            };
+        };
+        /**
+         * Set date in the current date object. It can be positive or negative. Positive values within the month
+         * will update the date only and more then month mill increment month and year. Negative value will deduct month and year depending on the value.
+         * It is similar to javascript Date API.
+         *
+         * Example:
+         * ```js
+         * let a = new NepaliDate(2054,10,10);
+         * a.setDate(11); // will make date NepaliDate(2054,10,11);
+         * a.setDate(-1); // will make date NepaliDate(2054,9,29);
+         * a.setDate(45); // will make date NepaliDate(2054,10,15);
+         * ```
+         * @param date positive or negative integer value to set date
+         */
+        NepaliDate.prototype.setDate = function (date) {
+            var oldDate = this[dateSymbol];
+            try {
+                this[dateSymbol] = date;
+                this[convertToADMethod]();
+            }
+            catch (e) {
+                this[dateSymbol] = oldDate;
+                throw e;
+            }
+        };
+        /**
+         * Set month in the current date object. It can be positive or negative. Positive values within the month
+         * will update the month only and more then month mill increment month and year. Negative value will deduct month and year depending on the value.
+         * It is similar to javascript Date API.
+         *
+         * Example:
+         * ```js
+         * let a = new NepaliDate(2054,10,10);
+         * a.setMonth(1); // will make date NepaliDate(2054,11,10);
+         * a.setMonth(-1); // will make date NepaliDate(2053,11,10);
+         * a.setMonth(12); // will make date NepaliDate(2054,0,10);
+         * ```
+         * @param date positive or negative integer value to set month
+         */
+        NepaliDate.prototype.setMonth = function (month) {
+            var oldMonth = this[monthSymbol];
+            try {
+                this[monthSymbol] = month;
+                this[convertToADMethod]();
+            }
+            catch (e) {
+                this[monthSymbol] = oldMonth;
+                throw e;
+            }
+        };
+        /**
+         * Set year in the current date object. It only takes positive value i.e Nepali Year
+         *
+         * Example:
+         * ```js
+         * let a = new NepaliDate(2054,10,10);
+         * a.setYear(2053); // will make date NepaliDate(2053,10,15);
+         * ```
+         * @param date positive integer value to set year
+         */
+        NepaliDate.prototype.setYear = function (year) {
+            var oldYear = this[yearSymbol];
+            try {
+                this[yearSymbol] = year;
+                this[convertToADMethod]();
+            }
+            catch (e) {
+                this[yearSymbol] = oldYear;
+                throw e;
+            }
+        };
+        /**
+         * Format Nepali date string based on format string.
+         * ```
+         * YYYY - 4 digit of year (2077)
+         * YYY  - 3 digit of year (077)
+         * YY   - 2 digit of year (77)
+         * M    - month number (1 - 12)
+         * MM   - month number with 0 padding (01 - 12)
+         * MMM  - short month name (Bai, Jes, Asa, Shr, etc.)
+         * MMMM - full month name (Baisakh, Jestha, Asar, ...)
+         * D    - Day of Month (1, 2, ... 31, 32)
+         * DD   - Day of Month with zero padding (01, 02, ...)
+         * d    - Week day (0, 1, 2, 3, 4, 5, 6)
+         * dd   - Week day in short format (Sun, Mon, ..)
+         * ddd  - Week day in long format (Sunday, Monday, ...)
+         * ```
+         * Set language to 'np' for nepali format. The strings can be combined in any way to create desired format.
+         * ```js
+         * let a = new NepaliDate(2054,10,10);
+         * a.format('YYYY/MM/DD') // '2054/11/10'
+         * a.format('YYYY MM DD') // '2054 11 10'
+         * a.format('YYYY') // '2054'
+         * a.format('ddd DD, MMMM YYYY') // 'Sunday 10, Falgun 2054'
+         * a.format('To\\day is ddd DD, MMMM YYYY') // 'Today is Sunday 10, Falgun 2054', Note: use '\\' to escape [YMDd]
+         * a.format('DD/MM/YYYY', 'np') //' १०/११/२०५४'
+         * a.format('dd', 'np') // 'आइतबार'
+         * a.format('ddd DD, MMMM YYYY','np') // 'आइतबार १०, फाल्गुण २०५४'
+         * // Set static variable to 'np' for default Nepali language
+         * NepaliDate.language = 'np'
+         * a.format('ddd DD, MMMM YYYY') // 'आइतबार १०, फाल्गुण २०५४'
+         * ```
+         * @param formatString
+         * @param language en | np
+         */
+        NepaliDate.prototype.format = function (formatString, language) {
+            if (language === void 0) { language = NepaliDate.language; }
+            return format(this.getBS(), formatString, language);
+        };
+        /**
+         * Returns new Nepali Date from the string date format
+         * Similar to calling constructor with string parameter
+         * @param dateString
+         */
+        NepaliDate.parse = function (dateString) {
+            var _a = parse(dateString), date = _a.date, year = _a.year, month = _a.month;
+            return new NepaliDate(year, month, date);
+        };
+        /**
+         * Returns new Nepali Date converted form current day date.
+         * Similar to calling empty constructor
+         */
+        NepaliDate.now = function () {
+            return new NepaliDate();
+        };
+        /**
+         * Returns new converted Nepali Date from the provided Javascript Date.
+         * It is similar to passing string as constructor
+         * @param date
+         */
+        NepaliDate.fromAD = function (date) {
+            return new NepaliDate(date);
+        };
+        NepaliDate.prototype[convertToBSMethod] = function (date) {
+            var _a = convertToBS(date), AD = _a.AD, BS = _a.BS;
+            this[setAdBs](AD, BS);
+        };
+        NepaliDate.prototype[setAdBs] = function (AD, BS) {
+            this[setDayYearMonth](BS.year, BS.month, BS.date, BS.day);
+            this[jsDateSymbol] = new Date(AD.year, AD.month, AD.date);
+        };
+        NepaliDate.prototype[convertToADMethod] = function () {
+            var _a = convertToAD({
+                year: this[yearSymbol],
+                month: this[monthSymbol],
+                date: this[dateSymbol],
+            }), AD = _a.AD, BS = _a.BS;
+            this[setAdBs](AD, BS);
+        };
+        NepaliDate.prototype.valueOf = function () {
+            return this[jsDateSymbol].getTime();
+        };
+        NepaliDate.prototype.toString = function () {
+            return this.format('ddd DD, MMMM YYYY');
+        };
+        /**
+         * Default language for formatting. Set the value to 'np' for default nepali formatting.
+         */
+        NepaliDate.language = Language.en;
+        return NepaliDate;
+    }());
+
+    // Entry for the UMD build. `require('nepali-date-converter')` and the browser
+    // global must return the class itself, so the named exports hang off it.
+    var exported = NepaliDate;
+    exported.default = NepaliDate;
+    exported.NepaliDate = NepaliDate;
+    exported.dateConfigMap = dateConfigMap;
+
+    return exported;
+
+}));
+</script>
 <script>
 /* ============================================================
    CONSTANTS
@@ -1243,7 +3195,7 @@ function renderPointTables(){
       const due=Math.max(0,pointDue(x));
       return '<tr><td>'+fmtDate(x.date)+(x.dueDate&&due>0.004?'<br><small>Due '+fmtDate(x.dueDate)+'</small>':'')+'</td><td>'+escapeHtml(x.customer)+'</td><td>'+(x.type==='deposit'?'+':'−')+fmtNum(x.points)+'</td><td>'+fmtNPR(x.value)+'</td><td>'+
         (due>0.004?'<button class="btn btn-sm" onclick="openSettleModal(\'points\',\''+x.id+'\')">Collect '+fmtNPR(due)+'</button>':'—')+'</td><td>'+
-        '<button class="btn btn-ghost btn-sm" onclick="printPointReceipt(\''+x.id+'\')">Receipt</button><button class="btn btn-ghost btn-sm" onclick="editPoints(\''+x.id+'\')">'+icon('edit')+'</button><button class="btn btn-ghost btn-sm" onclick="deletePoints(\''+x.id+'\')">'+icon('trash')+'</button></td></tr>'; }).join(''))+
+        '<button class="btn btn-ghost btn-sm" onclick="printPointReceipt(\''+x.id+'\')">Receipt</button><button class="btn btn-ghost btn-sm" onclick="downloadReceiptPDF(pointReceipt(\''+x.id+'\'))">PDF</button><button class="btn btn-ghost btn-sm" onclick="editPoints(\''+x.id+'\')">'+icon('edit')+'</button><button class="btn btn-ghost btn-sm" onclick="deletePoints(\''+x.id+'\')">'+icon('trash')+'</button></td></tr>'; }).join(''))+
     table('Payment History',['Date','Customer','Amount','Account',''],state.settlements.filter(function(t){ return t.refType==='points' && list.some(function(x){ return x.id===t.refId; }); }).reverse().map(function(t){
       const x=state.pointTx.find(function(v){ return v.id===t.refId; }), a=getAccount(t.accountId);
       return '<tr><td>'+fmtDate(t.date)+'</td><td>'+escapeHtml(x.customer)+'</td><td>'+fmtNative(t.amountNative,a.currency)+'</td><td>'+escapeHtml(a.name)+'</td><td><button class="btn btn-ghost btn-sm" onclick="deletePointPayment(\''+t.id+'\')">'+icon('trash')+'</button></td></tr>'; }).join(''));
@@ -1257,15 +3209,7 @@ async function deletePointPayment(id){
   if(!(await askConfirm('Delete this collected payment? The amount becomes unpaid again.','Delete'))) return;
   deleteRecord('settlement',id); renderPoints();
 }
-function printPointReceipt(id){
-  const x=state.pointTx.find(function(t){ return t.id===id; }); if(!x) return;
-  const w=window.open('','_blank'); if(!w){ toast('Allow pop-ups to print the receipt','error'); return; }
-  const line=function(a,b){ return '<p><b>'+a+':</b> '+escapeHtml(b)+'</p>'; };
-  w.document.write('<title>Receipt</title><body style="font-family:sans-serif;padding:20px"><h2>'+escapeHtml(state.meta.businessName)+'</h2><h3>Points '+(x.type==='deposit'?'Deposit':'Use')+' Receipt</h3>'+
-    line('Date',fmtDate(x.date))+line('Customer',x.customer)+line('Points',fmtNum(x.points))+line('Value',fmtNPR(x.value))+
-    (x.type==='deposit'?line('Paid',fmtNPR(x.value-pointDue(x)))+line('Unpaid',fmtNPR(Math.max(0,pointDue(x)))):''));
-  w.document.close(); w.print();
-}
+function printPointReceipt(id){ printReceipt(pointReceipt(id)); }
 function setPointPrice(v){ state.meta.pointPrice=Number(v)>0?Number(v):null; saveState(); }
 function fillPointPrice(){
   const pr=state.meta.pointPrice, n=Number(document.getElementById('pdPoints').value);
@@ -1293,6 +3237,7 @@ function submitPoints(p){
     rec.payAccountId=st?st.id:null; rec.payNative=st?amt:0;
     rec.payRateSnap=st?(old&&old.payAccountId===st.id?old.payRateSnap:st.rate):null;
   }
+  if(old&&old.receiptNo) rec.receiptNo=old.receiptNo;
   const next=revaluePoints(state.pointTx.filter(function(x){ return x.id!==rec.id; }).concat(rec));
   if(!next) return fail('Not enough points in the shared balance on that date.');
   state.pointTx=next; editPointId=null; saveState(); rememberParty('customers',rec.customer);
@@ -1730,7 +3675,7 @@ function drawPDFHeader(doc, title, period){
   doc.setFont('helvetica','normal'); doc.setFontSize(10.5); doc.setTextColor(70);
   doc.text(title, textX, y0+24);
   doc.setFontSize(8.5); doc.setTextColor(130);
-  doc.text('Period: '+period+'   ·   Generated '+fmtDate(todayISO())+'   ·   Currency: '+baseCurrency(), textX, y0+36);
+  doc.text((/Receipt|Invoice/.test(title)?'Date: ':'Period: ')+period+'   ·   Generated '+fmtDate(todayISO())+'   ·   Currency: '+baseCurrency(), textX, y0+36);
   doc.setDrawColor(215); doc.setLineWidth(0.75);
   doc.line(PDF_MARGIN, y0+48, PDF_PAGE_W-PDF_MARGIN, y0+48);
   doc.setTextColor(20);
@@ -1771,34 +3716,32 @@ function drawPDFSummary(doc, y, items, title, period){
   return y+8;
 }
 function drawPDFTable(doc, y, headers, rows, colWidths, title, period){
-  const startX = PDF_MARGIN;
-  y = ensurePDFSpace(doc, y, 20, title, period);
-  doc.setFillColor(242,243,245); doc.rect(startX, y-10, PDF_PAGE_W-2*PDF_MARGIN, 16, 'F');
-  doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(70);
-  let x = startX+4;
-  headers.forEach(function(h,i){ doc.text(String(h), x, y); x += colWidths[i]; });
-  y += 13;
-  doc.setFont('helvetica','normal'); doc.setFontSize(8.3); doc.setTextColor(30);
-  if(!rows.length){
-    y = ensurePDFSpace(doc, y, 14, title, period);
-    doc.setTextColor(140); doc.text('No entries.', startX+4, y); doc.setTextColor(30);
-    return y+16;
-  }
-  rows.forEach(function(row, ri){
-    y = ensurePDFSpace(doc, y, 13, title, period);
-    if(ri%2===1){ doc.setFillColor(250,250,251); doc.rect(startX, y-9, PDF_PAGE_W-2*PDF_MARGIN, 13, 'F'); }
-    x = startX+4;
-    row.forEach(function(cell,i){
-      const text = String(cell==null?'':cell);
-      const truncated = doc.getTextWidth ? text : text; // width-aware truncation kept simple; columns are sized generously
-      doc.text(truncated, x, y, {maxWidth: colWidths[i]-4});
-      x += colWidths[i];
+  const left=PDF_MARGIN, width=PDF_PAGE_W-2*PDF_MARGIN;
+  const total=colWidths.reduce(function(a,b){ return a+b; },0), w=colWidths.map(function(c){ return c*width/total; });
+  const numeric=headers.map(function(_,i){ return rows.length>0 && rows.every(function(r){ return /^[-−+]?\s*(Rs\.?|रू|₹|৳|\$|NPR|INR|BDT)?\s*[-−]?[\d,]+(\.\d+)?(\s[A-Z]{2,5})?$|^[—-]?$/.test(String(r[i]==null?'':r[i])); }); });
+  const line=function(cells){
+    let x=left;
+    cells.forEach(function(cell,i){
+      let t=String(cell==null?'':cell); const max=w[i]-8;
+      if(doc.getTextWidth(t)>max){ while(t.length>1 && doc.getTextWidth(t+'...')>max) t=t.slice(0,-1); t+='...'; }
+      doc.text(t, numeric[i]?x+w[i]-4:x+4, y, numeric[i]?{align:'right'}:undefined); x+=w[i];
     });
-    y += 13;
+  };
+  const head=function(){
+    doc.setFillColor(31,41,55); doc.rect(left,y-11,width,17,'F');
+    doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(255); line(headers); y+=18;
+    doc.setFont('helvetica','normal'); doc.setFontSize(8.3); doc.setTextColor(30);
+  };
+  y=ensurePDFSpace(doc,y,36,title,period); head();
+  if(!rows.length){ doc.setTextColor(140); doc.text('No entries.',left+4,y); doc.setTextColor(30); return y+16; }
+  rows.forEach(function(row){
+    const before=doc.internal.getNumberOfPages();
+    y=ensurePDFSpace(doc,y,14,title,period);
+    if(doc.internal.getNumberOfPages()!==before) head();
+    line(row); doc.setDrawColor(228); doc.setLineWidth(0.5); doc.line(left,y+4,left+width,y+4); y+=15;
   });
-  return y+10;
+  return y+8;
 }
-
 function pdfSafeFilename(s){ return String(s).replace(/[^a-z0-9]+/gi,'-').toLowerCase().replace(/^-+|-+$/g,''); }
 
 function getReportPDFData(reportType){
@@ -1941,6 +3884,7 @@ function downloadReportPDF(reportType){
       const rawText = doc.text.bind(doc);
       const safe = function(t){ return String(t).replace(/₹\s*/g,'INR ').replace(/৳\s*/g,'BDT '); };
       doc.text = function(t){ const a=Array.prototype.slice.call(arguments); a[0]=Array.isArray(t)?t.map(safe):safe(t); return rawText.apply(null,a); };
+      devanagariPDF(doc);
       let y = drawPDFHeader(doc, data.title, data.period);
       data.sections.forEach(function(section){
         if(section.heading) y = drawPDFSectionHeading(doc, y, section.heading, data.title, data.period);
@@ -4259,23 +6203,93 @@ function showLock(){
 }
 showLock();
 
-function printInvoice(id){
-  const s=state.sales.find(function(x){ return x.id===id; }); if(!s) return;
-  const total=Number(s.amount)||0, pan=state.meta.panNumber||'', vat=state.meta.vatEnabled ? total-total/1.13 : 0;
-  const row=function(a,b){ return '<tr><td>'+a+'</td><td class="ta-r">'+b+'</td></tr>'; };
-  const w=window.open('','_blank'); if(!w) return toast('Allow pop-ups to print invoices','error');
-  w.document.write('<meta charset="utf-8"><title>Invoice</title><style>body{font-family:sans-serif;max-width:640px;margin:32px auto}table{width:100%;border-collapse:collapse}td{padding:8px;border-bottom:1px solid #ccc}</style>'+
-    '<h2>'+escapeHtml(state.meta.businessName)+'</h2>'+(pan?'<p>PAN/VAT: '+escapeHtml(pan)+'</p>':'')+
-    '<h3>Invoice '+escapeHtml(s.id.slice(-8).toUpperCase())+'</h3><p>Date: '+fmtDate(s.date)+'<br>Customer: '+escapeHtml(s.customer)+'</p><table>'+
-    row(escapeHtml(s.description||'Sale'), fmtNPR(total-vat))+(vat?row('VAT 13%', fmtNPR(vat)):'')+row('<b>Total</b>','<b>'+fmtNPR(total)+'</b>')+'</table>');
+/* ===== Receipt numbers, Nepali date, Devanagari text in PDFs ===== */
+function bsDate(iso){
+  try{ const p=iso.split('-').map(Number); return new NepaliDate(new Date(p[0],p[1]-1,p[2])).format('YYYY-MM-DD')+' BS'; }catch(e){ return ''; }
+}
+function receiptNumber(rec){
+  if(!rec.receiptNo){ rec.receiptNo=state.meta.nextReceiptNo||1; state.meta.nextReceiptNo=rec.receiptNo+1; saveState(); }
+  return String(rec.receiptNo).padStart(4,'0');
+}
+/* the built-in PDF font has no Devanagari, so draw those strings with the device font as images */
+function devanagariPDF(doc){
+  const has=/[\u0900-\u097F]/, text=doc.text.bind(doc), measure=doc.getTextWidth.bind(doc);
+  const canvas=function(t){
+    const c=document.createElement('canvas'), g=c.getContext('2d'), px=doc.getFontSize()*4;
+    const font=(doc.getFont().fontStyle==='bold'?'bold ':'')+px+'px sans-serif';
+    g.font=font; c.width=Math.ceil(g.measureText(t).width)+4; c.height=Math.ceil(px*1.5);
+    g.font=font; g.fillStyle=doc.getTextColor(); g.fillText(t,0,px*1.1);
+    return c;
+  };
+  doc.getTextWidth=function(t){ return has.test(t)?canvas(String(t)).width/4:measure(t); };
+  doc.text=function(t,x,y,o){
+    if(Array.isArray(t)||!has.test(String(t))) return text.apply(null,arguments);
+    const c=canvas(String(t)), w=c.width/4, size=doc.getFontSize();
+    const left=o&&o.align==='right'?x-w:o&&o.align==='center'?x-w/2:x;
+    doc.addImage(c.toDataURL('image/png'),'PNG',left,y-size*1.1,w,c.height/4); return doc;
+  };
+}
+function savePaper(v){ state.meta.paper=v; saveState(); toast('Paper size saved','success'); }
+function paperCss(){
+  const mm=state.meta.paper;
+  if(mm!=='58'&&mm!=='80') return '';
+  return '<style>@page{margin:0;size:'+mm+'mm auto}body{width:'+(mm==='58'?48:72)+'mm;max-width:none;padding:2mm 0;font-size:'+(mm==='58'?10:12)+'px}h1{font-size:15px}h2{font-size:11px;letter-spacing:0}.meta{font-size:inherit}.tot{max-width:none}.tot .row:last-child{font-size:13px}.row{padding:4px 0;border-color:#000}footer{margin-top:14px}img{max-height:36px}</style>';
+}
+
+function saleReceipt(id){
+  const s=state.sales.find(function(x){ return x.id===id; }); if(!s) return null;
+  const total=Number(s.amount)||0, vat=state.meta.vatEnabled ? total-total/1.13 : 0, due=Math.max(0,saleDue(s));
+  return { title:'Invoice', no:receiptNumber(s), date:s.date, customer:s.customer, item:s.description||'Sale', amount:fmtNPR(total-vat),
+    totals:(vat?[['VAT 13%',fmtNPR(vat)]]:[]).concat([['Total',fmtNPR(total)],['Paid',fmtNPR(total-due)],['Balance Due',fmtNPR(due)]]) };
+}
+function pointReceipt(id){
+  const x=state.pointTx.find(function(t){ return t.id===id; }); if(!x) return null;
+  const dep=x.type==='deposit', due=Math.max(0,pointDue(x));
+  return { title:dep?'Points Deposit Receipt':'Points Use Receipt', no:receiptNumber(x), date:x.date, customer:x.customer,
+    item:fmtNum(x.points)+' points '+(dep?'deposited':'used'), amount:fmtNPR(x.value),
+    totals:[['Total',fmtNPR(x.value)]].concat(dep?[['Paid',fmtNPR(x.value-due)],['Balance Due',fmtNPR(due)]]:[]) };
+}
+function printReceipt(r){
+  if(!r) return;
+  const w=window.open('','_blank'); if(!w) return toast('Allow pop-ups to print receipts','error');
+  const e=escapeHtml, pan=state.meta.panNumber, logo=state.meta.logoDataUrl;
+  w.document.write('<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(r.title+' '+r.no)+'</title>'+
+    '<style>@page{margin:8mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#111;max-width:600px;margin:0 auto;padding:16px}'+
+    'header{text-align:center;border-bottom:3px solid #111;padding-bottom:12px}img{max-height:56px}h1{font-size:22px;margin:6px 0 2px}h2{font-size:14px;text-transform:uppercase;letter-spacing:2px;text-align:center}'+
+    '.meta,.row{display:flex;justify-content:space-between;gap:12px}.meta{font-size:13px;margin-bottom:16px}.row{padding:8px 0;border-bottom:1px solid #ddd}.head{font-weight:bold;border-bottom:2px solid #111}'+
+    '.tot{margin-left:auto;max-width:320px}.tot .row:last-child{font-weight:bold;font-size:17px}footer{text-align:center;margin-top:36px;font-size:12px;color:#555}</style>'+
+    '<header>'+(logo?'<img src="'+escapeAttr(logo)+'" alt=""><br>':'')+'<h1>'+e(state.meta.businessName)+'</h1>'+(pan?'<div>PAN/VAT: '+e(pan)+'</div>':'')+'</header><h2>'+e(r.title)+'</h2>'+
+    '<div class="meta"><div>Customer<br><b>'+e(r.customer)+'</b></div><div style="text-align:right">No. '+e(r.no)+'<br>'+fmtDate(r.date)+'<br>'+bsDate(r.date)+'</div></div>'+
+    '<div class="row head"><span>Description</span><span>Amount</span></div><div class="row"><span>'+e(r.item)+'</span><span>'+r.amount+'</span></div>'+
+    '<div class="tot">'+r.totals.map(function(t){ return '<div class="row"><span>'+t[0]+'</span><span>'+t[1]+'</span></div>'; }).join('')+'</div><footer>Thank you!</footer>'+paperCss());
   w.document.close(); w.print();
 }
+function downloadReceiptPDF(r){
+  if(!r) return;
+  loadJsPDF().then(function(J){
+    const doc=new J({unit:'pt',format:'a4'}), safe=function(t){ return String(t).replace(/₹\s*/g,'INR ').replace(/৳\s*/g,'BDT ').replace(/रू\s*/g,'Rs. '); };
+    devanagariPDF(doc);
+    let y=drawPDFHeader(doc, r.title+'  #'+r.no, fmtDate(r.date)+' ('+bsDate(r.date)+')');
+    if(state.meta.panNumber){ doc.setFontSize(9); doc.text('PAN/VAT: '+safe(state.meta.panNumber),PDF_MARGIN,y); y+=16; }
+    doc.setFontSize(11); doc.text(safe('Customer: '+r.customer),PDF_MARGIN,y); y+=30;
+    y=drawPDFTable(doc,y,['Description','Amount'],[[safe(r.item),safe(r.amount)]],[350,165],r.title,fmtDate(r.date));
+    r.totals.forEach(function(t,i){
+      doc.setFont('helvetica',i===r.totals.length-1?'bold':'normal'); doc.setFontSize(10.5);
+      doc.text(t[0],330,y+10); doc.text(safe(t[1]),PDF_PAGE_W-PDF_MARGIN-4,y+10,{align:'right'}); y+=19;
+    });
+    doc.setFontSize(9); doc.text('Thank you!',PDF_PAGE_W/2,y+50,{align:'center'});
+    doc.save(pdfSafeFilename(r.title+'-'+r.no)+'.pdf');
+  }).catch(function(e){ console.error(e); toast('Could not create the PDF (check your internet connection)','error'); });
+}
+function printInvoice(id){ printReceipt(saleReceipt(id)); }
 const baseDetail = openTransactionDetail;
 openTransactionDetail = function(kind,id){
   baseDetail.apply(this, arguments);
   if(kind!=='sale') return;
   const b=document.createElement('button'); b.className='btn'; b.textContent='Print invoice'; b.onclick=function(){ printInvoice(id); };
   document.getElementById('modalBody').appendChild(b);
+  const d=document.createElement('button'); d.className='btn'; d.textContent='Invoice PDF'; d.onclick=function(){ downloadReceiptPDF(saleReceipt(id)); };
+  document.getElementById('modalBody').appendChild(d);
 };
 function saveInvoiceSettings(){
   state.meta.panNumber=document.getElementById('setPan').value.trim();
@@ -4289,6 +6303,7 @@ renderSettings = function(){
   document.getElementById('page-settings').insertAdjacentHTML('beforeend',
     '<div class="card"><div class="section-head"><h2>Invoice &amp; Security</h2></div><div class="field"><label>PAN / VAT number</label><input type="text" id="setPan" value="'+escapeHtml(state.meta.panNumber||'')+'"></div>'+
     '<label class="d-block mt-10"><input type="checkbox" id="setVat" '+(state.meta.vatEnabled?'checked':'')+'> Sale amounts include 13% VAT</label>'+
+    '<div class="field"><label>Receipt paper</label><select onchange="savePaper(this.value)">'+[['a4','A4'],['80','80 mm slip'],['58','58 mm slip']].map(function(o){ return '<option value="'+o[0]+'"'+(state.meta.paper===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join('')+'</select></div>'+
     '<div class="form-actions"><button class="btn" onclick="setPin()">Set / change PIN</button><button class="btn btn-primary" onclick="saveInvoiceSettings()">Save</button></div></div>'+
     '<div class="card"><div class="section-head"><h2>Audit Log</h2><p>Latest 50 changes.</p></div><div class="table-wrap"><table><tbody>'+(rows||'<tr><td>No changes yet.</td></tr>')+'</tbody></table></div></div>');
 };
